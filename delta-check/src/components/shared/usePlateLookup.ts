@@ -59,7 +59,11 @@ export function usePlateLookup({
             colorRef.current.value = result.color;
             colorRef.current.dispatchEvent(new Event("input", { bubbles: true }));
           }
-          if (bodyTypeRef?.current) bodyTypeRef.current.value = result.bodyType;
+          // EcuadorAPI solo distingue LIVIANO/PICKUP (ver inferBodyType en el
+          // adaptador) — no alcanza para saber cuál de los 5 subtipos LIVIANO
+          // (Hatchback/Sedán/Coupé/Station Wagon/Jeep) es. Solo se autocompleta
+          // cuando sí está seguro de que es Pickup; el resto lo elige el agente.
+          if (bodyTypeRef?.current && result.bodyType === "PICKUP") bodyTypeRef.current.value = "PICKUP";
           setMessage({ kind: "ok", text: `Encontrado: ${result.brand} ${result.model} ${result.year}` });
         } else if (result.status === "NOT_FOUND") {
           setMessage({ kind: "error", text: "No se encontró esa placa — completa los datos a mano" });

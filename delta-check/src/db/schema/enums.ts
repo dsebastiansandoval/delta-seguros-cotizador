@@ -30,6 +30,20 @@ export const maritalStatusEnum = pgEnum("marital_status", ["CASADO", "DIVORCIADO
 export const regionEnum = pgEnum("region", ["SIERRA", "COSTA", "AUSTRO"]);
 export const insuredRelationEnum = pgEnum("insured_relation", ["TITULAR", "DEPENDIENTE"]);
 
+// Carrocería real del vehículo — más fino que bodyType (LIVIANO/PICKUP, solo
+// para el motor de tasas de Latina/Cóndor). Lo exige Equisuiza para elegibilidad
+// y cálculo de tasa (códigos 76/77/79/80/82/94 de su catálogo); nullable porque
+// los vehículos creados antes de esto no lo tienen y no se puede inferir con
+// certeza desde LIVIANO/PICKUP solo.
+export const vehicleTypeEnum = pgEnum("vehicle_type", [
+  "HATCHBACK",
+  "SEDAN",
+  "COUPE",
+  "STATION_WAGON",
+  "PICKUP",
+  "JEEP",
+]);
+
 export const branchEnum = pgEnum("branch", ["AUTOS", "SALUD"]);
 export const integrationModeEnum = pgEnum("integration_mode", ["MANUAL", "API"]);
 export const coverageValueTypeEnum = pgEnum("coverage_value_type", ["BOOLEAN", "AMOUNT", "TEXT"]);

@@ -256,7 +256,7 @@ export async function getAutoQuoteForEdit(quoteId: string) {
           brand: r.vehicle!.brand,
           model: r.vehicle!.model,
           year: r.vehicle!.year,
-          bodyType: r.vehicle!.bodyType as "LIVIANO" | "PICKUP",
+          vehicleType: r.vehicle!.vehicleType,
           color: r.vehicle!.color,
           commercialValueDollars: r.vehicle!.commercialValueCents / 100,
           extrasValueDollars: r.vehicle!.extrasValueCents / 100,

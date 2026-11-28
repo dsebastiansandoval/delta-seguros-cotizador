@@ -239,6 +239,13 @@
       "when": 1794959193999,
       "tag": "0033_closed_sersi",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795838374453,
+      "tag": "0034_nostalgic_monster_badoon",
+      "breakpoints": true
     }
   ]
 }

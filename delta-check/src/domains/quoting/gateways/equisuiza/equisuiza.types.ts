@@ -1,0 +1,223 @@
+import type { VehicleType } from "@/domains/catalog/vehicle-types";
+
+/**
+ * Tipos de la integración con Equisuiza (SESA) — Autos, cotización por API.
+ * Los nombres de campo de cada *Request vienen literal del Postman
+ * "Integración Corredores Quintana & Pacheco" que compartió Equisuiza
+ * (mismo formato para cualquier corredor, solo cambian los valores de
+ * identidad) — no se inventó ningún nombre de campo.
+ *
+ * Las respuestas son `unknown` salvo la de Antifraude (única documentada,
+ * en "Documentación API Antifraude.xlsx"): el Postman no trae ejemplos de
+ * respuesta para las otras 6 llamadas. `equisuiza-quote.adapter.ts` las
+ * parsea de forma defensiva y deja marcado con TODO dónde falta confirmar
+ * contra una respuesta real del staging de Equisuiza antes de pasar esto a
+ * producción.
+ */
+
+export type EquisuizaDocumentType = "CEDULA" | "RUC" | "PASAPORTE";
+
+/** Lo que ya tenemos en nuestra propia BD (clients/vehicles) — entrada a todo el flujo. */
+export type EquisuizaQuoteRequest = {
+  client: {
+    documentNumber: string;
+    personType: "NATURAL" | "JURIDICA";
+    firstName: string | null;
+    lastName: string | null;
+    businessName: string | null;
+    gender: "MASCULINO" | "FEMENINO" | null;
+    maritalStatus: "CASADO" | "DIVORCIADO" | "SOLTERO" | "UNION_DE_HECHO" | "VIUDO" | null;
+    birthDate: string | null; // YYYY-MM-DD
+    email: string | null;
+    phone: string | null;
+    city: string | null;
+    address: string | null;
+  };
+  vehicle: {
+    plate: string;
+    brand: string;
+    model: string;
+    year: number;
+    vehicleType: VehicleType;
+    chassis: string | null;
+  };
+  /** Valor comercial del vehículo (lo que se usa para la tolerancia ±15% y el tope de extras). */
+  commercialValueCents: number;
+  /** Suma asegurada elegida por el agente — puede diferir del valor comercial dentro de ±15%. */
+  insuredValueCents: number;
+  extrasValueCents: number;
+};
+
+// a) Información Cliente — GET/POST consultarInformacion
+export type EquisuizaClientInfoRequest = {
+  sCodUsuario: string;
+  sValorParametro: string; // cédula/RUC
+  iTipoParametro: number; // 0 = cédula, según el ejemplo del Postman
+  bConsultarEstado: boolean;
+  bConsultarLA: boolean;
+  bEnviarEmailLA: boolean;
+};
+
+// b) Listas Negras — POST cliente-lista-negra-avanzado
+export type EquisuizaBlacklistRequest = {
+  sUSERCODE: string;
+  sDocId: string;
+  sNom1: string;
+  sNom2: string;
+  sApe1: string;
+  sApe2: string;
+  sOrigen: string;
+  bEnviarEmailCumplimiento: boolean;
+  sTipoTransaccion: "COTIZACION" | "EMISION" | "INSPECCION" | "RENOVACION" | "INCLUSION";
+  sBroker: string;
+  sFiguraPersona: "asegurado";
+  sEjComercial: string;
+  sUserEmail: string;
+  cod_Aseg: number;
+};
+
+// c) Validar Póliza Vigente — GET validarVigencia?placa=...&codUsuario=...
+export type EquisuizaActivePolicyQuery = { placa: string; codUsuario: string };
+
+// d) Información de Vehículo — GET datosVehiculo?codOrigen=...&codUsuario=...&placa=...
+export type EquisuizaVehicleInfoQuery = { codOrigen: string; codUsuario: string; placa: string };
+
+// e) Analizar Riesgo (Antifraude/FRISS) — POST ObtenerScore. Única request+response confirmada
+// (campo a campo) contra "Documentación API Antifraude.xlsx".
+export type EquisuizaRiskRequest = {
+  tipo_endoso: "COTIZACION" | "EMISION" | "RENOVACION";
+  ramo: "TODO RIESGO DE VEHICULOS";
+  app_user: string;
+  negocio: "INDIVIDUAL" | "CORPORATIVO";
+  tipo_persona: "Natural" | "Juridica";
+  canal: string;
+  tipo_agente: "TRUE" | "FALSE";
+  nombre_agente: string;
+  ciudad_agente: string;
+  cod_tipo_agente: string;
+  cod_agente: string;
+  aseg_nombres: string;
+  aseg_apellidos: string;
+  aseg_genero: "Masculino" | "Femenino" | "";
+  aseg_identificacion: string;
+  aseg_tipo_dentificacion: "ci" | "ruc" | "pasaporte" | "";
+  aseg_estado_civil: "SOLTERO" | "CASADO" | "DIVORCIADO" | "UNION LIBRE" | "VIUDO" | "";
+  aseg_fecha_nac: string;
+  aseg_direccion: string;
+  aseg_ciudad: string;
+  aseg_nacionalidad: string;
+  aseg_telefono: string;
+  aseg_celular: string;
+  aseg_email: string;
+  aseg_cta_ban: string;
+  aseg_titular_cta_ban: string;
+  aseg_tipo_cta_ban: string;
+  aseg_compania: string;
+  aseg_ruc_compania: string;
+  vh_tipo: string;
+  vh_marca: string;
+  vh_modelo: string;
+  vh_anio_fab: string;
+  vh_cilindraje: string;
+  vh_chasis: string;
+  vh_placa: string;
+  vh_inspeccion: "TRUE" | "FALSE";
+  num_cotizacion: string;
+  num_poliza: string;
+  num_endoso: string;
+  id_pv: string;
+  fecha_emision: string;
+  fecha_fin_vigencia: string;
+  fecha_ini_vigencia: string;
+  fecha_fin_vigencia_ren: string;
+  nombre_producto: string;
+  tipo_uso: "PRIVADO" | "COMERCIAL";
+  pol_estado: "SOLICITUD" | "COTIZACION" | "ACTIVO" | "INACTIVO" | "SUSPENDIDO" | "CADUCADO";
+  coberturas: string;
+  suma_asegurada: string;
+  prima: string;
+  conducto_pago: string;
+  plan_pago: string;
+};
+
+/** Confirmado contra la hoja "Cotizacion" del Excel de Antifraude — único response documentado. */
+export type EquisuizaRiskResponse = {
+  puntaje: string;
+  codigoAlerta: string;
+  descripcion: "VERDE" | "NARANJA" | "ROJO" | string;
+  indicador: {
+    descripcionArgumentation: string;
+    argumentationId: string;
+    id: string;
+    name: string;
+    value: string;
+  } | null;
+  logs: string;
+  alertas: string;
+  mensaje: string;
+  codigo: number;
+};
+
+// f) Cálculo de Tasa — POST tasa-comercial
+export type EquisuizaRateRequest = {
+  Token: "ventas_en_linea";
+  ValorAsegurado: number;
+  Extras: number;
+  TipoNegocio: "I";
+  CodMarca: string;
+  CodModeloBase: string;
+  CodTipoVehiculo: string;
+  AnioVehiculo: number;
+  CodSucursal: number;
+  AjusteIBNR: number;
+  MetodoCalculo: number;
+  Edad: number;
+  CodSexo: "M" | "F";
+  CodEstadoCivil: number;
+  HijosMayores18: boolean;
+  ValorSugerido: number;
+  ValorAsistencia: number;
+  CanalVirtual: boolean;
+};
+
+// g) Cotización final — POST primas
+export type EquisuizaFinalPremiumRequest = {
+  Token: "ventas_en_linea";
+  CodTarifa: number;
+  CodTipoProducto: number;
+  CodSucursal: number;
+  Ramo: number;
+  Zona: number;
+  ValorSugerido: number;
+  ValorAccesorios: number;
+  Validez: number;
+  TipoValidez: number;
+  TipoDescuento: number;
+  ValorDescuento: number;
+  Tasa: number;
+};
+
+/** Cada paso de la cadena, para auditoría/depuración (ver raw_response en quote_options). */
+export type EquisuizaRawTrace = {
+  clientInfo?: unknown;
+  blacklist?: unknown;
+  activePolicy?: unknown;
+  vehicleInfo?: unknown;
+  risk?: EquisuizaRiskResponse;
+  rate?: unknown;
+  finalPremium?: unknown;
+};
+
+export type EquisuizaQuoteResult =
+  | { status: "NOT_CONFIGURED" }
+  | { status: "INELIGIBLE"; reason: string }
+  | { status: "BLACKLISTED"; raw: EquisuizaRawTrace }
+  | { status: "RISK_BLOCKED"; semaphore: "NARANJA" | "ROJO"; message: string; raw: EquisuizaRawTrace }
+  | { status: "ERROR"; step: string; message: string; raw: EquisuizaRawTrace }
+  | {
+      status: "QUOTED";
+      netPremiumCents: number;
+      totalPremiumCents: number;
+      ratePercent: number;
+      raw: EquisuizaRawTrace;
+    };

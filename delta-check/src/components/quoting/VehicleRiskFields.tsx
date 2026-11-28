@@ -5,6 +5,7 @@ import { PatioTuercaReferenceLink } from "@/components/shared/PatioTuercaReferen
 import { usePlateLookup } from "@/components/shared/usePlateLookup";
 import { VehicleColorPicker } from "@/components/shared/VehicleColorPicker";
 import { ECUADOR_PROVINCES } from "@/domains/lookup/cedula.validator";
+import { VEHICLE_TYPE_OPTIONS } from "@/domains/catalog/vehicle-types";
 
 /**
  * Los campos de un vehículo (Riesgo N, EXCEL-AUDIT.md §5) — se repite una
@@ -30,7 +31,7 @@ export function VehicleRiskFields({
     brand: string;
     model: string;
     year: number;
-    bodyType: "LIVIANO" | "PICKUP";
+    vehicleType: "HATCHBACK" | "SEDAN" | "COUPE" | "STATION_WAGON" | "PICKUP" | "JEEP" | null;
     color: string | null;
     commercialValueDollars: number;
     extrasValueDollars: number;
@@ -126,12 +127,15 @@ export function VehicleRiskFields({
         Tipo
         <select
           ref={bodyTypeRef}
-          name={`bodyType${suffix}`}
-          defaultValue={initialValue?.bodyType ?? "LIVIANO"}
+          name={`vehicleType${suffix}`}
+          defaultValue={initialValue?.vehicleType ?? "SEDAN"}
           className="rounded-lg border border-border bg-background px-3 py-2"
         >
-          <option value="LIVIANO">Liviano</option>
-          <option value="PICKUP">Pickup</option>
+          {VEHICLE_TYPE_OPTIONS.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
         </select>
       </label>
 

@@ -75,7 +75,9 @@ export function RenewalLookupButton(refs: Refs) {
       if (refs.brandRef.current) refs.brandRef.current.value = vehicle.brand;
       if (refs.modelRef.current) refs.modelRef.current.value = vehicle.model;
       if (refs.yearRef.current) refs.yearRef.current.value = String(vehicle.year);
-      if (refs.bodyTypeRef.current) refs.bodyTypeRef.current.value = vehicle.bodyType;
+      // null cuando el vehículo se creó antes de agregar vehicleType —
+      // se deja el select en su valor por defecto en vez de forzar uno.
+      if (refs.bodyTypeRef.current && vehicle.vehicleType) refs.bodyTypeRef.current.value = vehicle.vehicleType;
       if (refs.colorRef.current) {
         refs.colorRef.current.value = vehicle.color ?? "";
         refs.colorRef.current.dispatchEvent(new Event("input", { bubbles: true }));

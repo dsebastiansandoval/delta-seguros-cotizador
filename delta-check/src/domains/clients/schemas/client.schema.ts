@@ -38,6 +38,18 @@ function optionalBodyType() {
   return z.preprocess((v) => (v === "" ? undefined : v), z.enum(["LIVIANO", "PICKUP"]).optional());
 }
 
+const VEHICLE_TYPES = ["HATCHBACK", "SEDAN", "COUPE", "STATION_WAGON", "PICKUP", "JEEP"] as const;
+
+/** Carrocería real — selector único "Tipo" en el formulario (ver VehicleRiskFields.tsx), de donde se deriva bodyType. */
+function optionalVehicleType() {
+  return z.preprocess((v) => (v === "" ? undefined : v), z.enum(VEHICLE_TYPES).optional());
+}
+
+/** LIVIANO/PICKUP son las únicas dos categorías que entiende el motor de tasas de Latina/Cóndor — todo lo que no es Pickup entra como LIVIANO. */
+function bodyTypeFromVehicleType(vehicleType: (typeof VEHICLE_TYPES)[number] | undefined): "LIVIANO" | "PICKUP" {
+  return vehicleType === "PICKUP" ? "PICKUP" : "LIVIANO";
+}
+
 /**
  * Un vehículo (Riesgo N del Excel, EXCEL-AUDIT.md §5 — hasta 4 por
  * cotización, `quote_risks.risk_number`). Riesgo 2/3/4 son bloques
@@ -56,6 +68,7 @@ function riskShape<S extends string>(suffix: S) {
     [`model${suffix}`]: optionalText(),
     [`year${suffix}`]: optionalYear(),
     [`bodyType${suffix}`]: optionalBodyType(),
+    [`vehicleType${suffix}`]: optionalVehicleType(),
     [`color${suffix}`]: optionalText(),
     [`commercialValueDollars${suffix}`]: optionalNumber(),
     [`extrasValueDollars${suffix}`]: optionalNumber(),
@@ -68,6 +81,17 @@ function riskShape<S extends string>(suffix: S) {
     [K in `year${S}`]: z.ZodOptional<z.ZodNumber>;
   } & {
     [K in `bodyType${S}`]: z.ZodOptional<z.ZodEnum<{ LIVIANO: "LIVIANO"; PICKUP: "PICKUP" }>>;
+  } & {
+    [K in `vehicleType${S}`]: z.ZodOptional<
+      z.ZodEnum<{
+        HATCHBACK: "HATCHBACK";
+        SEDAN: "SEDAN";
+        COUPE: "COUPE";
+        STATION_WAGON: "STATION_WAGON";
+        PICKUP: "PICKUP";
+        JEEP: "JEEP";
+      }>
+    >;
   } & {
     [K in `color${S}` | `city${S}` | `province${S}`]: z.ZodOptional<z.ZodString>;
   } & {
@@ -149,6 +173,7 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         model: data.model1,
         year: data.year1,
         bodyType: data.bodyType1,
+        vehicleType: data.vehicleType1,
         color: data.color1,
         commercialValueDollars: data.commercialValueDollars1,
         extrasValueDollars: data.extrasValueDollars1,
@@ -163,6 +188,7 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         model: data.model2,
         year: data.year2,
         bodyType: data.bodyType2,
+        vehicleType: data.vehicleType2,
         color: data.color2,
         commercialValueDollars: data.commercialValueDollars2,
         extrasValueDollars: data.extrasValueDollars2,
@@ -177,6 +203,7 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         model: data.model3,
         year: data.year3,
         bodyType: data.bodyType3,
+        vehicleType: data.vehicleType3,
         color: data.color3,
         commercialValueDollars: data.commercialValueDollars3,
         extrasValueDollars: data.extrasValueDollars3,
@@ -191,6 +218,7 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         model: data.model4,
         year: data.year4,
         bodyType: data.bodyType4,
+        vehicleType: data.vehicleType4,
         color: data.color4,
         commercialValueDollars: data.commercialValueDollars4,
         extrasValueDollars: data.extrasValueDollars4,
@@ -215,7 +243,8 @@ export const newAutoQuoteSchema = baseAutoQuoteSchema
         brand: v.brand ?? "",
         model: v.model ?? "",
         year: v.year ?? new Date().getFullYear(),
-        bodyType: v.bodyType ?? ("LIVIANO" as const),
+        bodyType: v.vehicleType ? bodyTypeFromVehicleType(v.vehicleType) : v.bodyType ?? ("LIVIANO" as const),
+        vehicleType: v.vehicleType,
         color: v.color,
         commercialValueDollars: v.commercialValueDollars ?? 0,
         extrasValueDollars: v.extrasValueDollars ?? 0,

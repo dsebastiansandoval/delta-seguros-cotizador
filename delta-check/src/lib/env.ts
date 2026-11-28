@@ -46,6 +46,18 @@ const envSchema = z.object({
   // del SRI pasa directo al usuario, campos a mano).
   WEBSERVICES_EC_API_KEY: z.string().optional(),
 
+  // Equisuiza (SESA) — cotización de Autos por API (nov-2026). Opcional:
+  // sin EQUISUIZA_SUBSCRIPTION_KEY, el gateway devuelve NOT_CONFIGURED y esa
+  // aseguradora sigue cotizándose a mano, como hoy. USER_CODE/ORIGIN_CODE son
+  // los campos "parametrizables" que Danilo mencionó (usuario/origen que la
+  // cuenta de staging/producción de Equisuiza nos asigne) — el ejemplo del
+  // Postman usa "admin" en staging. BASE_URL cambia de staging a producción
+  // sin cambiar la forma de los payloads (mismo criterio que STAGING.md).
+  EQUISUIZA_SUBSCRIPTION_KEY: z.string().optional(), // header Ocp-Apim-Subscription-Key
+  EQUISUIZA_BASE_URL: z.string().default("https://apimgr.equinoccialonline.com/cotizacion/staging"),
+  EQUISUIZA_USER_CODE: z.string().default("admin"),
+  EQUISUIZA_ORIGIN_CODE: z.string().default("Cotizador Delta Seguros"),
+
   // Adjuntos de Siniestros (AWS S3, Workstream F.1/E.5 de la reunión 6-nov).
   // Opcionales en conjunto: sin las 4, la sección de adjuntos se oculta/avisa
   // "no configurado" en vez de romper la página — mismo criterio que el

@@ -1,6 +1,14 @@
 import { bigint, boolean, date, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { id, organizationId, timestamps } from "./_helpers";
-import { documentTypeEnum, genderEnum, insuredRelationEnum, maritalStatusEnum, personTypeEnum, regionEnum } from "./enums";
+import {
+  documentTypeEnum,
+  genderEnum,
+  insuredRelationEnum,
+  maritalStatusEnum,
+  personTypeEnum,
+  regionEnum,
+  vehicleTypeEnum,
+} from "./enums";
 import { users } from "./identity";
 
 /** 🏢 Persona natural o jurídica. Equivale a "DATOS" en `DATOS VH` del Excel. */
@@ -54,7 +62,12 @@ export const vehicles = pgTable("vehicles", {
   brand: text("brand").notNull(),
   model: text("model").notNull(),
   year: integer("year").notNull(),
-  bodyType: text("body_type").notNull(), // LIVIANO | PICKUP (EXCEL-AUDIT.md §2.1)
+  bodyType: text("body_type").notNull(), // LIVIANO | PICKUP (EXCEL-AUDIT.md §2.1) — derivado de vehicleType, ver abajo
+  // Carrocería real (Hatchback/Sedán/Coupé/Station Wagon/Pickup/Jeep) — lo
+  // exige Equisuiza (integración API, ver equisuiza-quote.adapter.ts).
+  // Nullable: vehículos de antes de esta columna no lo tienen, y sin dato
+  // real esa aseguradora simplemente no se autocotiza para ese riesgo.
+  vehicleType: vehicleTypeEnum("vehicle_type"),
   color: text("color"),
   chassis: text("chassis"),
   commercialValueCents: bigint("commercial_value_cents", { mode: "number" }).notNull(),

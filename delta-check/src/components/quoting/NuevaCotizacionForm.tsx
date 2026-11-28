@@ -11,6 +11,7 @@ import { VehicleColorPicker } from "@/components/shared/VehicleColorPicker";
 import { VehicleRiskFields } from "@/components/quoting/VehicleRiskFields";
 import { ECUADOR_PROVINCES } from "@/domains/lookup/cedula.validator";
 import { calculateAge } from "@/domains/shared/age";
+import { VEHICLE_TYPE_OPTIONS } from "@/domains/catalog/vehicle-types";
 
 const initialState: ActionResult<{ quoteId: string }> | null = null;
 
@@ -48,7 +49,7 @@ export type EditAutoQuoteData = {
     brand: string;
     model: string;
     year: number;
-    bodyType: "LIVIANO" | "PICKUP";
+    vehicleType: "HATCHBACK" | "SEDAN" | "COUPE" | "STATION_WAGON" | "PICKUP" | "JEEP" | null;
     color: string | null;
     commercialValueDollars: number;
     extrasValueDollars: number;
@@ -612,12 +613,15 @@ export function NuevaCotizacionForm({
             Tipo
             <select
               ref={bodyTypeRef}
-              name="bodyType1"
-              defaultValue={editQuote?.risks[0]?.bodyType ?? "LIVIANO"}
+              name="vehicleType1"
+              defaultValue={editQuote?.risks[0]?.vehicleType ?? "SEDAN"}
               className="rounded-lg border border-border bg-surface px-3 py-2"
             >
-              <option value="LIVIANO">Liviano</option>
-              <option value="PICKUP">Pickup</option>
+              {VEHICLE_TYPE_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
             </select>
           </label>
 
