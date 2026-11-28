@@ -10,8 +10,8 @@
  * Checkboxes planos con el mismo `name` (no un <select multiple>, más
  * incómodo de usar) — el navegador los junta todos bajo `insurerIds` y el
  * servidor los lee con `formData.getAll("insurerIds")`. Todas arrancan
- * marcadas: el flujo por defecto es "cotiza con todas, desmarca las que no
- * quieras", no al revés.
+ * desmarcadas (pedido explícito de David): el agente marca con cuáles
+ * quiere cotizar, no al revés.
  */
 export function InsurerPicker({ insurers }: { insurers: Array<{ id: string; code: string; name: string }> }) {
   return (
@@ -23,7 +23,7 @@ export function InsurerPicker({ insurers }: { insurers: Array<{ id: string; code
             key={insurer.id}
             className="relative flex flex-col items-center gap-2 rounded-xl border-2 border-border bg-surface p-3 text-center cursor-pointer transition-colors has-[:checked]:border-delta-blue has-[:checked]:bg-accent-100"
           >
-            <input type="checkbox" name="insurerIds" value={insurer.id} defaultChecked className="absolute right-2 top-2 h-4 w-4 accent-delta-blue" />
+            <input type="checkbox" name="insurerIds" value={insurer.id} className="absolute right-2 top-2 h-4 w-4 accent-delta-blue" />
             {/* eslint-disable-next-line @next/next/no-img-element -- logo chico y fijo, no vale la pena next/image acá (mismo criterio que delta-logo.png) */}
             <img src={`/insurer-logos/${insurer.code}.png`} alt={insurer.name} className="h-8 w-full object-contain" />
             <span className="text-xs leading-tight">{insurer.name}</span>
