@@ -122,6 +122,16 @@ const baseAutoQuoteSchema = z.object({
   previousStartDate: optionalDate(),
   previousPremiumDollars: optionalNumber(),
 
+  // Qué aseguradoras participan — selector de tarjetas al empezar la
+  // cotización (pedido de David, nov-2026): antes, las 13 arrancaban
+  // ocultas en "Configurar oferta" hasta que el agente las "cotizaba" una
+  // por una (ver DATOS OFERTA fila 65 / offerService.ensureSettings). Un
+  // array vacío es una elección válida (desmarcar todas) — se toma literal,
+  // no como "no se tocó nada" (ver applyInsurerSelection). Solo aplica a
+  // cotizaciones nuevas; al editar, "Configurar oferta" sigue siendo donde
+  // se ajusta esto.
+  insurerIds: z.array(z.uuid()).default([]),
+
   // Cliente
   personType: z.enum(["NATURAL", "JURIDICA"]),
   documentType: z.enum(["CEDULA", "RUC", "PASAPORTE"]),
@@ -262,6 +272,7 @@ export const newAutoQuoteSchema = baseAutoQuoteSchema
       previousExpiryDate:
         data.previousExpiryDate ?? (data.previousStartDate ? oneYearAfter(data.previousStartDate) : undefined),
       previousPremiumDollars: data.previousPremiumDollars,
+      insurerIds: data.insurerIds,
       personType: data.personType,
       documentType: data.documentType,
       documentNumber: data.documentNumber,

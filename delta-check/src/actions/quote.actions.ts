@@ -40,6 +40,8 @@ async function generateComparison(
   quoteId: string,
   modality: "ANUAL" | "POR_KM",
   risks: Array<{ id: string }>,
+  /** Solo viene de "Nueva cotización" (el selector de tarjetas) — `undefined` en los demás llamadores, que no deben tocar qué aseguradoras están incluidas. */
+  selectedInsurerIds?: string[],
 ) {
   for (const risk of risks) {
     if (await comparisonService.hasOptions(tx, risk.id)) continue;
@@ -52,6 +54,14 @@ async function generateComparison(
   await offerService.ensureSettings(tx, organizationId, quoteId);
   await comparisonService.repriceEngines(tx, quoteId);
   await offerService.includePricedInsurers(tx, quoteId);
+  // Último paso a propósito: la elección explícita del selector de
+  // tarjetas pisa lo que `includePricedInsurers` haya prendido solo (ej.
+  // Latina/Cóndor, que siempre tienen prima) — si el agente desmarcó una
+  // aseguradora a propósito, eso manda. Solo aplica en modalidad ANUAL: Km
+  // es casi siempre una sola aseguradora (AIG) y no tiene este selector.
+  if (modality === "ANUAL" && selectedInsurerIds) {
+    await offerService.applyInsurerSelection(tx, quoteId, selectedInsurerIds);
+  }
 }
 
 /**
@@ -65,7 +75,14 @@ async function createQuoteFromForm(
   session: { organizationId: string; userId: string; permissions: Set<string>; fullName: string | null },
   runComparison: boolean,
 ): Promise<ActionResult<{ quoteId: string }>> {
-  const parsed = newAutoQuoteSchema.safeParse(Object.fromEntries(formData));
+  // `Object.fromEntries(formData)` se queda solo con el último valor de una
+  // clave repetida — insurerIds va como varios checkboxes con el mismo
+  // `name` (selector de tarjetas de aseguradora), así que su array completo
+  // hay que sacarlo con `getAll` antes de aplanar el resto del formulario.
+  const parsed = newAutoQuoteSchema.safeParse({
+    ...Object.fromEntries(formData),
+    insurerIds: formData.getAll("insurerIds"),
+  });
   if (!parsed.success) {
     return { ok: false, errors: parsed.error.flatten().fieldErrors };
   }
@@ -110,7 +127,7 @@ async function createQuoteFromForm(
     });
 
     if (runComparison) {
-      await generateComparison(tx, session.organizationId, quote.id, input.modality, risks);
+      await generateComparison(tx, session.organizationId, quote.id, input.modality, risks, input.insurerIds);
     }
 
     await audit(tx, {

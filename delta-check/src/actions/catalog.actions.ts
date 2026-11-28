@@ -56,7 +56,7 @@ export async function listQuoteVendors(branch: "AUTOS" | "SALUD") {
 export async function listAutoInsurers() {
   await requirePermission("quote:create");
   return db
-    .select({ id: insurers.id, name: insurers.name })
+    .select({ id: insurers.id, code: insurers.code, name: insurers.name })
     .from(insurers)
     .where(and(eq(insurers.branch, "AUTOS"), eq(insurers.isActive, true)))
     .orderBy(asc(insurers.name));

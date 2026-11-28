@@ -9,6 +9,7 @@ import { PatioTuercaReferenceLink } from "@/components/shared/PatioTuercaReferen
 import { RenewalLookupButton } from "@/components/shared/RenewalLookupButton";
 import { VehicleColorPicker } from "@/components/shared/VehicleColorPicker";
 import { VehicleRiskFields } from "@/components/quoting/VehicleRiskFields";
+import { InsurerPicker } from "@/components/quoting/InsurerPicker";
 import { ECUADOR_PROVINCES } from "@/domains/lookup/cedula.validator";
 import { calculateAge } from "@/domains/shared/age";
 import { VEHICLE_TYPE_OPTIONS } from "@/domains/catalog/vehicle-types";
@@ -81,8 +82,8 @@ export function NuevaCotizacionForm({
    * Freelance, fijo a su propio nombre — ver vendorMode() en rbac.service.ts.
    */
   vendorMode: "free" | "select" | "locked";
-  /** Aseguradoras de Autos para "aseguradora anterior" en una renovación. */
-  insurers: Array<{ id: string; name: string }>;
+  /** Aseguradoras de Autos — selector de tarjetas al empezar, y "aseguradora anterior" en una renovación. */
+  insurers: Array<{ id: string; code: string; name: string }>;
   /**
    * Si viene, el formulario corrige esta cotización en vez de crear una
    * nueva — mismo formulario, solo cambia la acción y los valores
@@ -157,6 +158,9 @@ export function NuevaCotizacionForm({
   return (
     <form action={formAction} className="flex flex-col gap-6">
       {isEditing && <input type="hidden" name="quoteId" value={editQuote!.quoteId} />}
+
+      {/* Solo al crear — en edición, "Configurar oferta" sigue siendo donde se ajusta quién participa. */}
+      {!isEditing && <InsurerPicker insurers={insurers} />}
 
       {/* El usuario que carga la cotización (antes "Ejecutivo") viaja oculto — ver resolveExecutive() en rbac.service.ts. */}
       <fieldset className="grid grid-cols-1 gap-4 sm:grid-cols-3">

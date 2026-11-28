@@ -1,0 +1,35 @@
+/**
+ * Selector de aseguradoras al empezar la cotización (Autos) — pedido de
+ * David, nov-2026: antes, las 13 arrancaban ocultas en "Configurar oferta"
+ * hasta que el agente las "cotizaba" una por una; ahora elige quién
+ * participa de entrada, con tarjetas con el logo de cada una. Se puede
+ * desmarcar después, o agregar una que no se eligió acá, desde "Configurar
+ * oferta" — este selector solo decide el estado inicial (ver
+ * offerService.applyInsurerSelection).
+ *
+ * Checkboxes planos con el mismo `name` (no un <select multiple>, más
+ * incómodo de usar) — el navegador los junta todos bajo `insurerIds` y el
+ * servidor los lee con `formData.getAll("insurerIds")`. Todas arrancan
+ * marcadas: el flujo por defecto es "cotiza con todas, desmarca las que no
+ * quieras", no al revés.
+ */
+export function InsurerPicker({ insurers }: { insurers: Array<{ id: string; code: string; name: string }> }) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-xs font-semibold uppercase tracking-wide text-muted">Aseguradoras a cotizar</legend>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
+        {insurers.map((insurer) => (
+          <label
+            key={insurer.id}
+            className="relative flex flex-col items-center gap-2 rounded-xl border-2 border-border bg-surface p-3 text-center cursor-pointer transition-colors has-[:checked]:border-delta-blue has-[:checked]:bg-accent-100"
+          >
+            <input type="checkbox" name="insurerIds" value={insurer.id} defaultChecked className="absolute right-2 top-2 h-4 w-4 accent-delta-blue" />
+            {/* eslint-disable-next-line @next/next/no-img-element -- logo chico y fijo, no vale la pena next/image acá (mismo criterio que delta-logo.png) */}
+            <img src={`/insurer-logos/${insurer.code}.png`} alt={insurer.name} className="h-8 w-full object-contain" />
+            <span className="text-xs leading-tight">{insurer.name}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}

@@ -228,6 +228,29 @@ export const offerService = {
       );
   },
 
+  /**
+   * Aplica el selector de tarjetas de aseguradora de "Nueva cotización"
+   * (pedido de David, nov-2026): el agente elige quién participa antes de
+   * llenar el resto del formulario, en vez de descubrir en "Configurar
+   * oferta" que las 13 arrancan ocultas. Se corre al final de
+   * `generateComparison` a propósito — pisa lo que `includePricedInsurers`
+   * haya prendido solo, porque la elección explícita del agente manda.
+   * Un array vacío es válido (desmarcó todas): se toma literal, no como
+   * "no se tocó nada" — para "no tocar nada" el llamador pasa `undefined`
+   * y ni siquiera llama a esta función (ver generateComparison).
+   */
+  async applyInsurerSelection(tx: Db, quoteId: string, selectedInsurerIds: string[]) {
+    await tx.update(quoteInsurerSettings).set({ included: false }).where(eq(quoteInsurerSettings.quoteId, quoteId));
+    if (selectedInsurerIds.length) {
+      await tx
+        .update(quoteInsurerSettings)
+        .set({ included: true })
+        .where(
+          and(eq(quoteInsurerSettings.quoteId, quoteId), inArray(quoteInsurerSettings.insurerId, selectedInsurerIds)),
+        );
+    }
+  },
+
   async getConfiguration(tx: Db, quoteId: string): Promise<OfferConfiguration | null> {
     const [quote] = await tx.select().from(quotes).where(eq(quotes.id, quoteId)).limit(1);
     if (!quote) return null;
