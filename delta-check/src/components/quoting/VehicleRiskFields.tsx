@@ -6,6 +6,7 @@ import { usePlateLookup } from "@/components/shared/usePlateLookup";
 import { VehicleColorPicker } from "@/components/shared/VehicleColorPicker";
 import { ECUADOR_PROVINCES } from "@/domains/lookup/cedula.validator";
 import { VEHICLE_TYPE_OPTIONS } from "@/domains/catalog/vehicle-types";
+import { FUEL_TYPE_OPTIONS } from "@/domains/catalog/fuel-types";
 
 /**
  * Los campos de un vehículo (Riesgo N, EXCEL-AUDIT.md §5) — se repite una
@@ -32,6 +33,7 @@ export function VehicleRiskFields({
     model: string;
     year: number;
     vehicleType: "HATCHBACK" | "SEDAN" | "COUPE" | "STATION_WAGON" | "PICKUP" | "JEEP" | null;
+    fuelType: "GASOLINA" | "DIESEL" | "HIBRIDO" | "ELECTRICO" | null;
     color: string | null;
     commercialValueDollars: number;
     extrasValueDollars: number;
@@ -132,6 +134,21 @@ export function VehicleRiskFields({
           className="rounded-lg border border-border bg-background px-3 py-2"
         >
           {VEHICLE_TYPE_OPTIONS.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="flex flex-col gap-1 text-sm">
+        Combustible
+        <select
+          name={`fuelType${suffix}`}
+          defaultValue={initialValue?.fuelType ?? "GASOLINA"}
+          className="rounded-lg border border-border bg-background px-3 py-2"
+        >
+          {FUEL_TYPE_OPTIONS.map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>

@@ -45,6 +45,13 @@ function optionalVehicleType() {
   return z.preprocess((v) => (v === "" ? undefined : v), z.enum(VEHICLE_TYPES).optional());
 }
 
+const FUEL_TYPES = ["GASOLINA", "DIESEL", "HIBRIDO", "ELECTRICO"] as const;
+
+/** Lo exige AIG (integración API) para cotizar AIG AUTO — ver aig-quote.adapter.ts. */
+function optionalFuelType() {
+  return z.preprocess((v) => (v === "" ? undefined : v), z.enum(FUEL_TYPES).optional());
+}
+
 /** LIVIANO/PICKUP son las únicas dos categorías que entiende el motor de tasas de Latina/Cóndor — todo lo que no es Pickup entra como LIVIANO. */
 function bodyTypeFromVehicleType(vehicleType: (typeof VEHICLE_TYPES)[number] | undefined): "LIVIANO" | "PICKUP" {
   return vehicleType === "PICKUP" ? "PICKUP" : "LIVIANO";
@@ -69,6 +76,7 @@ function riskShape<S extends string>(suffix: S) {
     [`year${suffix}`]: optionalYear(),
     [`bodyType${suffix}`]: optionalBodyType(),
     [`vehicleType${suffix}`]: optionalVehicleType(),
+    [`fuelType${suffix}`]: optionalFuelType(),
     [`color${suffix}`]: optionalText(),
     [`commercialValueDollars${suffix}`]: optionalNumber(),
     [`extrasValueDollars${suffix}`]: optionalNumber(),
@@ -91,6 +99,10 @@ function riskShape<S extends string>(suffix: S) {
         PICKUP: "PICKUP";
         JEEP: "JEEP";
       }>
+    >;
+  } & {
+    [K in `fuelType${S}`]: z.ZodOptional<
+      z.ZodEnum<{ GASOLINA: "GASOLINA"; DIESEL: "DIESEL"; HIBRIDO: "HIBRIDO"; ELECTRICO: "ELECTRICO" }>
     >;
   } & {
     [K in `color${S}` | `city${S}` | `province${S}`]: z.ZodOptional<z.ZodString>;
@@ -184,6 +196,7 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         year: data.year1,
         bodyType: data.bodyType1,
         vehicleType: data.vehicleType1,
+        fuelType: data.fuelType1,
         color: data.color1,
         commercialValueDollars: data.commercialValueDollars1,
         extrasValueDollars: data.extrasValueDollars1,
@@ -199,6 +212,7 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         year: data.year2,
         bodyType: data.bodyType2,
         vehicleType: data.vehicleType2,
+        fuelType: data.fuelType2,
         color: data.color2,
         commercialValueDollars: data.commercialValueDollars2,
         extrasValueDollars: data.extrasValueDollars2,
@@ -214,6 +228,7 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         year: data.year3,
         bodyType: data.bodyType3,
         vehicleType: data.vehicleType3,
+        fuelType: data.fuelType3,
         color: data.color3,
         commercialValueDollars: data.commercialValueDollars3,
         extrasValueDollars: data.extrasValueDollars3,
@@ -229,6 +244,7 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         year: data.year4,
         bodyType: data.bodyType4,
         vehicleType: data.vehicleType4,
+        fuelType: data.fuelType4,
         color: data.color4,
         commercialValueDollars: data.commercialValueDollars4,
         extrasValueDollars: data.extrasValueDollars4,
@@ -255,6 +271,7 @@ export const newAutoQuoteSchema = baseAutoQuoteSchema
         year: v.year ?? new Date().getFullYear(),
         bodyType: v.vehicleType ? bodyTypeFromVehicleType(v.vehicleType) : v.bodyType ?? ("LIVIANO" as const),
         vehicleType: v.vehicleType,
+        fuelType: v.fuelType,
         color: v.color,
         commercialValueDollars: v.commercialValueDollars ?? 0,
         extrasValueDollars: v.extrasValueDollars ?? 0,

@@ -44,6 +44,11 @@ export const vehicleTypeEnum = pgEnum("vehicle_type", [
   "JEEP",
 ]);
 
+// Lo exige AIG (obligatorio desde v1.1 de su manual, jun-2026) para "Obtener
+// Planes" y cotizar AIG AUTO por API. Nullable por el mismo motivo que
+// vehicleType arriba: vehículos creados antes de esto no lo tienen.
+export const fuelTypeEnum = pgEnum("fuel_type", ["GASOLINA", "DIESEL", "HIBRIDO", "ELECTRICO"]);
+
 export const branchEnum = pgEnum("branch", ["AUTOS", "SALUD"]);
 export const integrationModeEnum = pgEnum("integration_mode", ["MANUAL", "API"]);
 export const coverageValueTypeEnum = pgEnum("coverage_value_type", ["BOOLEAN", "AMOUNT", "TEXT"]);

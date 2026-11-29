@@ -13,6 +13,7 @@ import { InsurerPicker } from "@/components/quoting/InsurerPicker";
 import { ECUADOR_PROVINCES } from "@/domains/lookup/cedula.validator";
 import { calculateAge } from "@/domains/shared/age";
 import { VEHICLE_TYPE_OPTIONS } from "@/domains/catalog/vehicle-types";
+import { FUEL_TYPE_OPTIONS } from "@/domains/catalog/fuel-types";
 
 const initialState: ActionResult<{ quoteId: string }> | null = null;
 
@@ -51,6 +52,7 @@ export type EditAutoQuoteData = {
     model: string;
     year: number;
     vehicleType: "HATCHBACK" | "SEDAN" | "COUPE" | "STATION_WAGON" | "PICKUP" | "JEEP" | null;
+    fuelType: "GASOLINA" | "DIESEL" | "HIBRIDO" | "ELECTRICO" | null;
     color: string | null;
     commercialValueDollars: number;
     extrasValueDollars: number;
@@ -622,6 +624,21 @@ export function NuevaCotizacionForm({
               className="rounded-lg border border-border bg-surface px-3 py-2"
             >
               {VEHICLE_TYPE_OPTIONS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1 text-sm">
+            Combustible
+            <select
+              name="fuelType1"
+              defaultValue={editQuote?.risks[0]?.fuelType ?? "GASOLINA"}
+              className="rounded-lg border border-border bg-surface px-3 py-2"
+            >
+              {FUEL_TYPE_OPTIONS.map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>

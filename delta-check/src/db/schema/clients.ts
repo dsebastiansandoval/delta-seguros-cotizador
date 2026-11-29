@@ -2,6 +2,7 @@ import { bigint, boolean, date, integer, pgTable, text, timestamp, uniqueIndex, 
 import { id, organizationId, timestamps } from "./_helpers";
 import {
   documentTypeEnum,
+  fuelTypeEnum,
   genderEnum,
   insuredRelationEnum,
   maritalStatusEnum,
@@ -68,6 +69,9 @@ export const vehicles = pgTable("vehicles", {
   // Nullable: vehículos de antes de esta columna no lo tienen, y sin dato
   // real esa aseguradora simplemente no se autocotiza para ese riesgo.
   vehicleType: vehicleTypeEnum("vehicle_type"),
+  // Lo exige AIG (integración API, ver aig-quote.adapter.ts) — mismo criterio
+  // de nullable que vehicleType arriba.
+  fuelType: fuelTypeEnum("fuel_type"),
   color: text("color"),
   chassis: text("chassis"),
   commercialValueCents: bigint("commercial_value_cents", { mode: "number" }).notNull(),

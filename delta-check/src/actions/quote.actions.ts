@@ -274,6 +274,7 @@ export async function getAutoQuoteForEdit(quoteId: string) {
           model: r.vehicle!.model,
           year: r.vehicle!.year,
           vehicleType: r.vehicle!.vehicleType,
+          fuelType: r.vehicle!.fuelType,
           color: r.vehicle!.color,
           commercialValueDollars: r.vehicle!.commercialValueCents / 100,
           extrasValueDollars: r.vehicle!.extrasValueCents / 100,

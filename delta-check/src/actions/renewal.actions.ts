@@ -17,6 +17,7 @@ export type RenewalLookupResult =
         model: string;
         year: number;
         vehicleType: "HATCHBACK" | "SEDAN" | "COUPE" | "STATION_WAGON" | "PICKUP" | "JEEP" | null;
+        fuelType: "GASOLINA" | "DIESEL" | "HIBRIDO" | "ELECTRICO" | null;
         color: string | null;
         commercialValueCents: number;
         extrasValueCents: number;
@@ -70,6 +71,7 @@ export async function findRenewalData(documentNumber: string): Promise<RenewalLo
         model: vehicle.model,
         year: vehicle.year,
         vehicleType: vehicle.vehicleType,
+        fuelType: vehicle.fuelType,
         color: vehicle.color,
         commercialValueCents: vehicle.commercialValueCents,
         extrasValueCents: vehicle.extrasValueCents,
