@@ -39,7 +39,7 @@ export function InsurerPicker({
         onSelectionChange(checked);
       }}
     >
-      <legend className="text-xs font-semibold uppercase tracking-wide text-muted">Aseguradoras a cotizar</legend>
+      <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Aseguradoras a cotizar</legend>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
         {insurers.map((insurer) => (
           <label
