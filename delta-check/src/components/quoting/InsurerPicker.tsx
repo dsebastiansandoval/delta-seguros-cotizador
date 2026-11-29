@@ -46,7 +46,8 @@ export function InsurerPicker({
             key={insurer.id}
             className="relative flex flex-col items-center gap-2 rounded-xl border-2 border-border bg-surface p-3 text-center cursor-pointer transition-colors has-[:checked]:border-delta-blue has-[:checked]:bg-accent-100"
           >
-            <input type="checkbox" name="insurerIds" value={insurer.id} className="absolute right-2 top-2 h-4 w-4 accent-delta-blue" />
+            {/* Sin casilla visible (pedido de David) — toda la tarjeta es el control; `sr-only` la saca de la vista sin desactivarla (el click en cualquier parte del <label> la sigue marcando). El resaltado de "seleccionado" es el borde/fondo de abajo (has-[:checked]:...). */}
+            <input type="checkbox" name="insurerIds" value={insurer.id} className="sr-only" />
             {/* eslint-disable-next-line @next/next/no-img-element -- logo chico y fijo, no vale la pena next/image acá (mismo criterio que delta-logo.png) */}
             <img src={`/insurer-logos/${insurer.code}.png`} alt={insurer.name} className="h-8 w-full object-contain" />
             <span className="text-xs leading-tight">{insurer.name}</span>

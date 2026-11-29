@@ -163,6 +163,12 @@ export function NuevaCotizacionForm({
   const aigInsurerId = insurers.find((i) => i.code === "AIG")?.id;
   const showFuelType = isEditing || (aigInsurerId != null && selectedInsurerIds.includes(aigInsurerId));
 
+  // Elegir aseguradoras es su propio paso (pedido de David, nov-2026): se ve
+  // solo eso, con "Siguiente" para pasar al resto del formulario — no todo
+  // junto en una sola pantalla larga. Al editar no hay paso de aseguradoras
+  // (ver InsurerPicker más abajo), así que arranca directo en "details".
+  const [step, setStep] = useState<"insurers" | "details">(isEditing ? "details" : "insurers");
+
   const errors = state?.ok === false ? state.errors : undefined;
   const formError = draftState?.ok === false && "form" in draftState.errors ? draftState.errors.form[0] : undefined;
 
@@ -170,11 +176,35 @@ export function NuevaCotizacionForm({
     <form action={formAction} className="flex flex-col gap-6">
       {isEditing && <input type="hidden" name="quoteId" value={editQuote!.quoteId} />}
 
-      {/* Solo al crear — en edición, "Configurar oferta" sigue siendo donde se ajusta quién participa. */}
-      {!isEditing && <InsurerPicker insurers={insurers} onSelectionChange={setSelectedInsurerIds} />}
+      {/* Solo al crear — en edición, "Configurar oferta" sigue siendo donde se ajusta quién participa.
+          Montado siempre (oculto con `hidden`, no desmontado) para que los checkboxes marcados
+          sigan viajando en el FormData aunque el paso ya no esté a la vista. */}
+      {!isEditing && (
+        <div hidden={step !== "insurers"} className="flex flex-col gap-4">
+          <InsurerPicker insurers={insurers} onSelectionChange={setSelectedInsurerIds} />
+          <button
+            type="button"
+            onClick={() => setStep("details")}
+            className="self-start rounded-lg bg-delta-navy px-5 py-2.5 text-sm font-semibold text-white"
+          >
+            Siguiente →
+          </button>
+        </div>
+      )}
 
-      {/* El usuario que carga la cotización (antes "Ejecutivo") viaja oculto — ver resolveExecutive() en rbac.service.ts. */}
-      <fieldset className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div hidden={!isEditing && step !== "details"} className="flex flex-col gap-6">
+        {!isEditing && (
+          <button
+            type="button"
+            onClick={() => setStep("insurers")}
+            className="self-start text-sm text-link underline"
+          >
+            ← Volver a aseguradoras
+          </button>
+        )}
+
+        {/* El usuario que carga la cotización (antes "Ejecutivo") viaja oculto — ver resolveExecutive() en rbac.service.ts. */}
+        <fieldset className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <label className="flex flex-col gap-1 text-sm">
           Vendedor
           {vendorMode === "locked" ? (
@@ -767,6 +797,7 @@ export function NuevaCotizacionForm({
         >
           {pending ? "Guardando…" : isEditing ? "Guardar cambios" : "Generar comparativa →"}
         </button>
+      </div>
       </div>
     </form>
   );
