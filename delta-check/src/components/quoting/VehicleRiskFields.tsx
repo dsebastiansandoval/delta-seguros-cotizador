@@ -22,10 +22,13 @@ export function VehicleRiskFields({
   brands,
   modelsByBrand,
   initialValue,
+  showFuelType = true,
 }: {
   suffix: string;
   brands: string[];
   modelsByBrand: Record<string, string[]>;
+  /** Solo se muestra si AIG participa en la cotización (lo exige para cotizar por API) — ver NuevaCotizacionForm. */
+  showFuelType?: boolean;
   /** Precarga al editar una cotización ya creada — ver NuevaCotizacionForm. */
   initialValue?: {
     plate: string;
@@ -141,20 +144,22 @@ export function VehicleRiskFields({
         </select>
       </label>
 
-      <label className="flex flex-col gap-1 text-sm">
-        Combustible
-        <select
-          name={`fuelType${suffix}`}
-          defaultValue={initialValue?.fuelType ?? "GASOLINA"}
-          className="rounded-lg border border-border bg-background px-3 py-2"
-        >
-          {FUEL_TYPE_OPTIONS.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+      {showFuelType && (
+        <label className="flex flex-col gap-1 text-sm">
+          Combustible
+          <select
+            name={`fuelType${suffix}`}
+            defaultValue={initialValue?.fuelType ?? "GASOLINA"}
+            className="rounded-lg border border-border bg-background px-3 py-2"
+          >
+            {FUEL_TYPE_OPTIONS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <VehicleColorPicker name={`color${suffix}`} initialValue={initialValue?.color} colorRef={colorRef} />
 

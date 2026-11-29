@@ -1,3 +1,5 @@
+"use client";
+
 /**
  * Selector de aseguradoras al empezar la cotización (Autos) — pedido de
  * David, nov-2026: antes, las 13 arrancaban ocultas en "Configurar oferta"
@@ -12,10 +14,31 @@
  * servidor los lee con `formData.getAll("insurerIds")`. Todas arrancan
  * desmarcadas (pedido explícito de David): el agente marca con cuáles
  * quiere cotizar, no al revés.
+ *
+ * `onSelectionChange` (opcional) avisa al padre qué ids quedan marcados en
+ * cada cambio — por delegación de eventos sobre el fieldset, sin volver
+ * controlados los checkboxes — para que NuevaCotizacionForm pueda mostrar
+ * campos que solo aplican si cierta aseguradora participa (ej: Combustible,
+ * que AIG exige para cotizar por API).
  */
-export function InsurerPicker({ insurers }: { insurers: Array<{ id: string; code: string; name: string }> }) {
+export function InsurerPicker({
+  insurers,
+  onSelectionChange,
+}: {
+  insurers: Array<{ id: string; code: string; name: string }>;
+  onSelectionChange?: (selectedIds: string[]) => void;
+}) {
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset
+      className="flex flex-col gap-2"
+      onChange={(e) => {
+        if (!onSelectionChange) return;
+        const checked = Array.from(
+          e.currentTarget.querySelectorAll<HTMLInputElement>('input[name="insurerIds"]:checked'),
+        ).map((el) => el.value);
+        onSelectionChange(checked);
+      }}
+    >
       <legend className="text-xs font-semibold uppercase tracking-wide text-muted">Aseguradoras a cotizar</legend>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
         {insurers.map((insurer) => (

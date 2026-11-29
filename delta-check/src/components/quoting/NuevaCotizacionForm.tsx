@@ -154,6 +154,15 @@ export function NuevaCotizacionForm({
   const [riskCount, setRiskCount] = useState(editQuote?.risks.length ?? 1);
   const [activeTab, setActiveTab] = useState(1);
 
+  // Combustible solo aplica si AIG participa (lo exige para cotizar por
+  // API) — se deriva de qué tarjetas quedan marcadas en InsurerPicker, no
+  // de un estado propio. Al editar no hay InsurerPicker (ver más abajo), así
+  // que el campo se muestra siempre — no hay forma de saber desde acá si
+  // AIG ya participaba.
+  const [selectedInsurerIds, setSelectedInsurerIds] = useState<string[]>([]);
+  const aigInsurerId = insurers.find((i) => i.code === "AIG")?.id;
+  const showFuelType = isEditing || (aigInsurerId != null && selectedInsurerIds.includes(aigInsurerId));
+
   const errors = state?.ok === false ? state.errors : undefined;
   const formError = draftState?.ok === false && "form" in draftState.errors ? draftState.errors.form[0] : undefined;
 
@@ -162,7 +171,7 @@ export function NuevaCotizacionForm({
       {isEditing && <input type="hidden" name="quoteId" value={editQuote!.quoteId} />}
 
       {/* Solo al crear — en edición, "Configurar oferta" sigue siendo donde se ajusta quién participa. */}
-      {!isEditing && <InsurerPicker insurers={insurers} />}
+      {!isEditing && <InsurerPicker insurers={insurers} onSelectionChange={setSelectedInsurerIds} />}
 
       {/* El usuario que carga la cotización (antes "Ejecutivo") viaja oculto — ver resolveExecutive() en rbac.service.ts. */}
       <fieldset className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -631,20 +640,22 @@ export function NuevaCotizacionForm({
             </select>
           </label>
 
-          <label className="flex flex-col gap-1 text-sm">
-            Combustible
-            <select
-              name="fuelType1"
-              defaultValue={editQuote?.risks[0]?.fuelType ?? "GASOLINA"}
-              className="rounded-lg border border-border bg-surface px-3 py-2"
-            >
-              {FUEL_TYPE_OPTIONS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {showFuelType && (
+            <label className="flex flex-col gap-1 text-sm">
+              Combustible
+              <select
+                name="fuelType1"
+                defaultValue={editQuote?.risks[0]?.fuelType ?? "GASOLINA"}
+                className="rounded-lg border border-border bg-surface px-3 py-2"
+              >
+                {FUEL_TYPE_OPTIONS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           <VehicleColorPicker name="color1" initialValue={editQuote?.risks[0]?.color} colorRef={colorRef} />
 
@@ -726,6 +737,7 @@ export function NuevaCotizacionForm({
                   brands={brands}
                   modelsByBrand={modelsByBrand}
                   initialValue={editQuote?.risks[n - 1]}
+                  showFuelType={showFuelType}
                 />
               </div>
             ),
