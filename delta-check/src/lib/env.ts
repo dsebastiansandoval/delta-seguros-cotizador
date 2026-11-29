@@ -58,6 +58,17 @@ const envSchema = z.object({
   EQUISUIZA_USER_CODE: z.string().default("admin"),
   EQUISUIZA_ORIGIN_CODE: z.string().default("Cotizador Delta Seguros"),
 
+  // AIG (Metropolitana) — cotización de Autos por API, productos iGAuto y
+  // Kilómetros Paquete (nov-2026, Wilber Íñiguez). A diferencia de Equisuiza,
+  // la autenticación no usa un secreto nuestro: el token se genera pasando el
+  // correo que AIG autorizó de su lado (`info@deltaseguros.com.ec`), así que
+  // AIG_CORREO_USUARIO no es sensible — solo marca qué cuenta de pruebas usar.
+  // Opcional igual que las demás integraciones: sin esto, el gateway devuelve
+  // NOT_CONFIGURED y AIG sigue cotizándose a mano, como hoy.
+  AIG_BASE_URL: z.string().default("https://middleware-preproduccion.portalaig.com"),
+  AIG_CORREO_USUARIO: z.string().optional(),
+  AIG_EMPRESA: z.string().default("AIGMETROPOLITANA"),
+
   // Adjuntos de Siniestros (AWS S3, Workstream F.1/E.5 de la reunión 6-nov).
   // Opcionales en conjunto: sin las 4, la sección de adjuntos se oculta/avisa
   // "no configurado" en vez de romper la página — mismo criterio que el

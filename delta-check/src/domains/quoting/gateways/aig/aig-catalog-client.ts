@@ -1,0 +1,71 @@
+import { callAig } from "./aig-http";
+import { env } from "@/lib/env";
+import type { AigMarca, AigModelo, AigVehicleCatalogMatch } from "./aig.types";
+
+/**
+ * Homologación de marca/modelo contra el catálogo real de AIG — a
+ * diferencia de Equisuiza (que no expone un catálogo consultable y quedó
+ * como stub pendiente de Danilo), AIG sí tiene `marcas/listar-marcas-aig` y
+ * `modelos/listar-modelos-descripcion-alta-gama` como GET públicos, así que
+ * esto se resuelve en vivo en cada cotización, por nombre normalizado
+ * (mayúsculas, sin tildes, espacios colapsados) — nuestro catálogo interno
+ * (`vehicle_brands`/`vehicle_models`) no tiene el `marCodigoCore`/
+ * `modCodigoCore` de AIG, y no hay garantía de que los nombres coincidan
+ * carácter a carácter.
+ */
+function normalize(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+async function fetchMarcas(token: string): Promise<AigMarca[] | null> {
+  const result = await callAig("marcas/listar-marcas-aig", {
+    method: "GET",
+    query: { empresa: env.AIG_EMPRESA, plataforma: "web" },
+    token,
+  });
+  if (!result.ok) return null;
+  const data = result.data as { marcas?: AigMarca[] } | null;
+  return Array.isArray(data?.marcas) ? data.marcas : null;
+}
+
+async function fetchModelos(token: string, marCodigoCore: number): Promise<AigModelo[] | null> {
+  const result = await callAig("modelos/listar-modelos-descripcion-alta-gama", {
+    method: "GET",
+    query: { empresa: env.AIG_EMPRESA, marca: String(marCodigoCore) },
+    token,
+  });
+  if (!result.ok) return null;
+  const data = result.data as { modelos?: AigModelo[] } | null;
+  return Array.isArray(data?.modelos) ? data.modelos : null;
+}
+
+/** `null` cuando la marca o el modelo no tienen una coincidencia exacta (normalizada) en el catálogo de AIG. */
+export async function resolveAigVehicleCatalog(
+  token: string,
+  brand: string,
+  model: string,
+): Promise<AigVehicleCatalogMatch | null> {
+  const marcas = await fetchMarcas(token);
+  if (!marcas) return null;
+
+  const brandMatch = marcas.find((m) => normalize(m.marNombre) === normalize(brand));
+  if (!brandMatch) return null;
+
+  const modelos = await fetchModelos(token, brandMatch.marCodigoCore);
+  if (!modelos) return null;
+
+  const modelMatch = modelos.find((m) => normalize(m.modNombre) === normalize(model));
+  if (!modelMatch) return null;
+
+  return {
+    marCodigoCore: brandMatch.marCodigoCore,
+    modCodigoCore: modelMatch.modCodigoCore,
+    modCodTipoVehiculo: modelMatch.modCodTipoVehiculo,
+    clase: modelMatch.clase,
+  };
+}
