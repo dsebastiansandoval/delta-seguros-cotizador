@@ -101,19 +101,32 @@ export const dashboardService = {
         ),
       );
 
-    const [policiesThisMonth] = await tx
-      .select({ total: count() })
+    // Nueva vs Renovación (pedido de Diego, dic-2026): `policies` no tiene
+    // su propio "tipo" — se deriva del `operationType` de la cotización que
+    // la generó, mismo camino (policies → quoteOptions → quoteRisks →
+    // quotes) que ya usa getAgentReport más abajo. Salud todavía fuerza
+    // "NUEVA" siempre (health-quote.actions.ts) — sus pólizas solo van a
+    // contar como nuevas hasta que ese ramo tenga flujo de renovación.
+    const policiesThisMonthByType = await tx
+      .select({ operationType: quotes.operationType, total: count() })
       .from(policies)
+      .innerJoin(quoteOptions, eq(quoteOptions.id, policies.quoteOptionId))
+      .innerJoin(quoteRisks, eq(quoteRisks.id, quoteOptions.quoteRiskId))
+      .innerJoin(quotes, eq(quotes.id, quoteRisks.quoteId))
       .where(
         and(
           eq(policies.organizationId, organizationId),
           inArray(policies.branch, branches),
           gte(policies.createdAt, startOfThisMonth),
         ),
-      );
-    const [policiesLastMonth] = await tx
-      .select({ total: count() })
+      )
+      .groupBy(quotes.operationType);
+    const policiesLastMonthByType = await tx
+      .select({ operationType: quotes.operationType, total: count() })
       .from(policies)
+      .innerJoin(quoteOptions, eq(quoteOptions.id, policies.quoteOptionId))
+      .innerJoin(quoteRisks, eq(quoteRisks.id, quoteOptions.quoteRiskId))
+      .innerJoin(quotes, eq(quotes.id, quoteRisks.quoteId))
       .where(
         and(
           eq(policies.organizationId, organizationId),
@@ -121,7 +134,11 @@ export const dashboardService = {
           gte(policies.createdAt, startOfLastMonth),
           lt(policies.createdAt, startOfThisMonth),
         ),
-      );
+      )
+      .groupBy(quotes.operationType);
+
+    const countByType = (rows: Array<{ operationType: string; total: number }>, type: "NUEVA" | "RENOVACION") =>
+      rows.find((r) => r.operationType === type)?.total ?? 0;
 
     const [renovacionesProximas] = await tx
       .select({ total: count() })
@@ -190,9 +207,16 @@ export const dashboardService = {
       },
       monthly: {
         quotes: { total: quotesThisMonth.total, deltaPercent: monthOverMonth(quotesThisMonth.total, quotesLastMonth.total) },
-        policiesEmitidas: {
-          total: policiesThisMonth.total,
-          deltaPercent: monthOverMonth(policiesThisMonth.total, policiesLastMonth.total),
+        policiesNuevas: {
+          total: countByType(policiesThisMonthByType, "NUEVA"),
+          deltaPercent: monthOverMonth(countByType(policiesThisMonthByType, "NUEVA"), countByType(policiesLastMonthByType, "NUEVA")),
+        },
+        policiesRenovaciones: {
+          total: countByType(policiesThisMonthByType, "RENOVACION"),
+          deltaPercent: monthOverMonth(
+            countByType(policiesThisMonthByType, "RENOVACION"),
+            countByType(policiesLastMonthByType, "RENOVACION"),
+          ),
         },
         renovacionesProximas30Dias: renovacionesProximas.total,
         comisionGeneradaCents: {

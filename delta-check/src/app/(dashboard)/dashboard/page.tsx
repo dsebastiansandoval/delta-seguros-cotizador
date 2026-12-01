@@ -208,16 +208,21 @@ export default async function DashboardPage({
         <p className="mt-1 text-sm text-muted">Métricas</p>
       </header>
 
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi
           label="Cotizaciones · este mes"
           value={String(summary.monthly.quotes.total)}
           delta={{ percent: summary.monthly.quotes.deltaPercent, note: "vs. mes anterior" }}
         />
         <Kpi
-          label="Pólizas emitidas · este mes"
-          value={String(summary.monthly.policiesEmitidas.total)}
-          delta={{ percent: summary.monthly.policiesEmitidas.deltaPercent, note: "vs. mes anterior" }}
+          label="Pólizas nuevas · este mes"
+          value={String(summary.monthly.policiesNuevas.total)}
+          delta={{ percent: summary.monthly.policiesNuevas.deltaPercent, note: "vs. mes anterior" }}
+        />
+        <Kpi
+          label="Renovaciones emitidas · este mes"
+          value={String(summary.monthly.policiesRenovaciones.total)}
+          delta={{ percent: summary.monthly.policiesRenovaciones.deltaPercent, note: "vs. mes anterior" }}
         />
         <Kpi
           label="Renovaciones pendientes"
