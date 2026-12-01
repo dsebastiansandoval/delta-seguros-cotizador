@@ -17,6 +17,17 @@ Correcciones a errores del Excel (se aplica la intención evidente):
   * BMI titular en AUSTRO: la fórmula pide edad = 18 en vez de >= 18.
   * OFERTA AM!W56 (Sigma 2000) apunta a BMI!F10 (dependiente 1, D250): la
     prima del titular se toma siempre de la fila anterior a la del dependiente 1.
+  * SALUDSA, fila 14 (Deducible Hospitalario): las 14 columnas de SALUDSA
+    tienen tecleado el valor constante 0.001 (Excel lo guarda como "1E-3"),
+    no una fórmula — confirmado abriendo el .xlsm (celdas sin <f>, solo <v>).
+    Es el único caso en toda la hoja donde SALUDSA se desvía de "No aplica",
+    el valor que todas las demás aseguradoras tienen en esa misma fila.
+    Confirmado con David (dic-2026): corresponde a "No aplica", igual que el resto.
+  * SALUDSA, fila 13 (Deducible Ambulatorio): la variante SIN "D" de los
+    planes que tienen pareja "D" (Práctico 3/3D, Ideal 4/4D, Élite 5/5D,
+    Privilegio 7/7D) también tiene 0.001 tecleado — a la pareja "D" sí se le
+    cargó el valor real. Confirmado con David (dic-2026): la variante sin
+    "D" debe llevar el mismo valor que su pareja "D" (ver SALUDSA_AMBULATORIO_FIX).
 Simplificación: las tarifas de dependientes asumen un titular adulto (el caso
 normal); las ramas "titular menor de 18" de las fórmulas de dependientes no se usan.
 """
@@ -45,6 +56,12 @@ SALUDSA_NAMES = {
     "PRACTICO 3D": "PRACTICO_30K_3D", "IDEAL 4": "IDEAL_45K_4", "IDEAL 4D": "IDEAL_45K_4D",
     "ELITE 5": "ELITE_100K_5", "ELITE 5D": "ELITE_100K_5D", "PRIVILEGIO 7": "PRIVILEGIO_1M_7",
     "PRIVILEGIO 7D": "PRIVILEGIO_1M_7D", "PRIVILEGIO PLUS 8D": "PRIVILEGIO_PLUS_1M_8D",
+}
+# Deducible Ambulatorio real de la pareja "D" de cada plan — ver "Correcciones
+# a errores del Excel" arriba. Solo cubre los planes con pareja "D"; UNICO_7K
+# y ESENCIAL_15K no la tienen y ya traen el valor correcto en el Excel.
+SALUDSA_AMBULATORIO_FIX = {
+    "PRACTICO_30K_3": "90", "IDEAL_45K_4": "100", "ELITE_100K_5": "120", "PRIVILEGIO_1M_7": "200",
 }
 
 
@@ -280,6 +297,12 @@ def main(xlsm):
                 continue
             cell = lambda k: (values.get(f"{colname(n + k)}{rr}") or "").strip()  # noqa: E731
             copago, sub, car = (cell(-1), cell(0), cell(1)) if triplet else ("", cell(0), "")
+            if insurer == "SALUDSA" and sub == "1E-3":
+                if rr == 14:
+                    sub = "No aplica"
+                elif rr == 13:
+                    base_code = re.sub(r"_(CON|SIN)_MATERNIDAD$", "", code)
+                    sub = SALUDSA_AMBULATORIO_FIX.get(base_code, sub)
             if not (copago or sub or car):
                 continue
             coverages.append([insurer, code, section, label, rr, copago, sub, car])
