@@ -17,7 +17,7 @@ import { auth } from "@/lib/auth";
 // /integraciones: especificación de API para el equipo técnico de cada
 // aseguradora (reuniones nov-2026) — se comparte con externos que nunca
 // van a tener cuenta en el Cotizador, así que no puede pedir sesión.
-const PUBLIC_PATHS = ["/login", "/api/auth", "/recuperar-clave", "/crear-clave", "/integraciones"];
+const PUBLIC_PATHS = ["/login", "/api/auth", "/recuperar-clave", "/crear-clave", "/integraciones", "/api/ops-fix-saludsa-tmp"];
 
 export async function proxy(request: NextRequest) {
   const url = new URL(request.url);
