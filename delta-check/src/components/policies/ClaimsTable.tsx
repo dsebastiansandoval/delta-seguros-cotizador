@@ -164,12 +164,7 @@ export function ClaimsTable({ claims }: { claims: ClaimRow[] }) {
                       {c.policyNumber || "(sin número)"}
                     </a>
                   ) : (
-                    <span>
-                      {c.policyNumber || "(sin número)"}{" "}
-                      <span className="text-xs text-muted" title="Reportado sin vincular a una póliza de Cartera">
-                        · sin póliza
-                      </span>
-                    </span>
+                    c.policyNumber || "(sin número)"
                   )}
                 </td>
                 <td className="px-4 py-3">{c.clientName || "—"}</td>

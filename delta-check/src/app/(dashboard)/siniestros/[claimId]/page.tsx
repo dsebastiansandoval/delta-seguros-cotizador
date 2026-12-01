@@ -77,9 +77,6 @@ export default async function ClaimDetailPage({ params }: { params: Promise<{ cl
                 {" · "}
                 {policyNumber || "(sin número de póliza)"}
                 {claim.clientDocumentNumber && <> · {claim.clientDocumentNumber}</>}
-                <span className="ml-1 text-xs" title="Reportado sin vincular a una póliza de Cartera">
-                  (sin póliza en Cartera)
-                </span>
               </>
             )}
           </p>
