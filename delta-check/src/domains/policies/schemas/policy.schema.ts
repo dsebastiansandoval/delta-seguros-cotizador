@@ -166,6 +166,7 @@ export const updateClaimStatusSchema = z.object({
 export const updateClaimDetailsSchema = z.object({
   claimId: z.uuid(),
   claimNumber: optionalText(),
+  policyNumber: optionalText(),
   occurredAt: optionalDate(),
   reportedAt: optionalDate(),
   description: optionalText(),

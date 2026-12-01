@@ -111,6 +111,7 @@ export const claimService = {
         deductibleAppliedCents: input.deductibleAppliedDollars != null ? dollarsToCents(input.deductibleAppliedDollars) : null,
         ...(standalone
           ? {
+              policyNumber: input.policyNumber ?? null,
               vehiclePlate: input.vehiclePlate ?? null,
               vehicleBrand: input.vehicleBrand ?? null,
               vehicleModel: input.vehicleModel ?? null,

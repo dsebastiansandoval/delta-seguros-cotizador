@@ -14,6 +14,7 @@ const sectionTitleClass = "text-xs font-semibold uppercase tracking-wide text-mu
 type ClaimForEdit = {
   id: string;
   claimNumber: string | null;
+  policyNumber: string | null;
   occurredAt: string | null;
   reportedAt: string | null;
   description: string | null;
@@ -111,6 +112,12 @@ export function EditClaimModal({
                   />
                 </label>
               </div>
+              {isStandalone && (
+                <label className="flex flex-col gap-1 text-sm">
+                  N° de póliza
+                  <input name="policyNumber" defaultValue={claim.policyNumber ?? ""} className={inputClass} />
+                </label>
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <label className="flex flex-col gap-1 text-sm">
                   Fecha del siniestro
