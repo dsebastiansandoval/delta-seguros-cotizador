@@ -30,6 +30,15 @@
  * viejos): SWEADEN gana RC 50.000 y deducible 15% VS; SESA (visible como
  * EQUISUIZA) pasa de RC 35.000 a 80.000 fija. Se mantiene el modelo del
  * Excel: lista cerrada donde hay botones y monto fijo donde no los hay.
+ *
+ * Cuarta pasada (30-nov-2026, pedido directo de David, sin Excel de por
+ * medio todavía): ZURICH gana 50.000 como nueva opción de RC (RC sigue
+ * seleccionable: 30.000/40.000/50.000, default sube a 50.000). GENERALI
+ * (RC fija, sin selector) sube de 35.000 a 50.000, su deducible por pérdida
+ * parcial baja el mínimo de USD 500 a USD 300, y su pérdida total deja de
+ * ser "25% por daño / 25% por robo" parejo para distinguir robo con/sin
+ * dispositivo: 10% por daño, 10% por robo con dispositivo activo, 20% por
+ * robo sin dispositivo.
  */
 export const OFFER_COVERAGE_ROWS = [
   { key: "PERDIDA_PARCIAL", label: "Pérdida Parcial por Daño", section: "PRINCIPALES" },
@@ -145,7 +154,7 @@ export const INSURER_OFFER_PROFILES: Record<string, InsurerOfferProfile> = {
       PERDIDA_TOTAL: { text: "Sí otorga" },
       ROBO_PARCIAL: { text: "Sí otorga" },
       ROBO_TOTAL: { text: "Sí otorga" },
-      RC: { amount: 35000, text: "sin costo" },
+      RC: { amount: 50000, text: "sin costo" },
       AP: { amount: 8000, text: "sin costo" },
       GM: { amount: 3000, text: "sin costo" },
       HONORARIOS_LEGALES: { text: "Sí otorga" },
@@ -161,10 +170,10 @@ export const INSURER_OFFER_PROFILES: Record<string, InsurerOfferProfile> = {
       AMPARO_PATRIMONIAL: { text: "No otorga" },
     },
     defaults: {
-      rcAmount: 35000,
+      rcAmount: 50000,
       gmAmount: 3000,
-      partialDeductible: "* 10% VS, 1% VA,mínimo USD 500 (el que sea mayor)",
-      totalLossDeductible: "* 25% del VA por daño\n* 25% del VA por robo",
+      partialDeductible: "* 10% VS, 1% VA, mínimo USD 300 (el que sea mayor)",
+      totalLossDeductible: "* 10% del VA por daño\n* 10% del VA por robo con dispositivo de rastreo instalado y activo\n* 20% del VA por robo sin dispositivo de rastreo",
       amparoPatrimonial: false,
     },
     options: {},
@@ -175,7 +184,7 @@ export const INSURER_OFFER_PROFILES: Record<string, InsurerOfferProfile> = {
       PERDIDA_TOTAL: { text: "Sí otorga" },
       ROBO_PARCIAL: { text: "Sí otorga" },
       ROBO_TOTAL: { text: "Sí otorga" },
-      RC: { amount: 40000, text: "sin costo" },
+      RC: { amount: 50000, text: "sin costo" },
       AP: { amount: 10000, text: "sin costo" },
       GM: { amount: 4000, text: "sin costo" },
       HONORARIOS_LEGALES: { text: "Sí otorga" },
@@ -191,13 +200,13 @@ export const INSURER_OFFER_PROFILES: Record<string, InsurerOfferProfile> = {
       AMPARO_PATRIMONIAL: { text: "Sí otorga" },
     },
     defaults: {
-      rcAmount: 40000,
+      rcAmount: 50000,
       gmAmount: 4000,
       partialDeductible: "* 10% VS, 1% VA, mínimo USD 500 (el que sea mayor)",
       totalLossDeductible: "* 15% del VA por daño\n* 30% del VA por robo",
       amparoPatrimonial: true,
     },
-    options: { rc: [30000, 40000], gm: [3000, 4000], partialDeductible: ["* 10% VS, 1% VA, mínimo USD 300 (el que sea mayor)", "* 10% VS, 1% VA, mínimo USD 350 (el que sea mayor)", "* 10% VS, 1% VA, mínimo USD 400 (el que sea mayor)", "* 10% VS, 1% VA, mínimo USD 500 (el que sea mayor)", "* 10% VS, 1% VA, mínimo USD 550 (el que sea mayor)"], totalLossDeductible: ["* 15% del VA por daño\n* 20% del VA por robo", "* 15% del VA por daño\n* 30% del VA por robo"] },
+    options: { rc: [30000, 40000, 50000], gm: [3000, 4000], partialDeductible: ["* 10% VS, 1% VA, mínimo USD 300 (el que sea mayor)", "* 10% VS, 1% VA, mínimo USD 350 (el que sea mayor)", "* 10% VS, 1% VA, mínimo USD 400 (el que sea mayor)", "* 10% VS, 1% VA, mínimo USD 500 (el que sea mayor)", "* 10% VS, 1% VA, mínimo USD 550 (el que sea mayor)"], totalLossDeductible: ["* 15% del VA por daño\n* 20% del VA por robo", "* 15% del VA por daño\n* 30% del VA por robo"] },
   },
   SWEADEN: {
     rows: {
