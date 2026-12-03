@@ -31,7 +31,11 @@ export type AigQuoteRequest = {
     brand: string;
     model: string;
     year: number;
-    vehicleType: VehicleType;
+    // No lo usa ni aig-request-builder.ts ni aig-catalog-client.ts — la
+    // clasificación real (modCodTipoVehiculo/clase) viene del match de
+    // marca+modelo contra el catálogo de AIG, no de este campo. Nullable
+    // porque vehicles.vehicleType (DB) también lo es.
+    vehicleType: VehicleType | null;
     fuelType: FuelType | null;
     color: string | null;
     province: string | null; // nombre tal como lo guarda vehicles.province

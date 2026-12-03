@@ -173,12 +173,18 @@ export const comparisonService = {
   },
 
   /**
-   * Prima digitada del portal de la aseguradora. Anual: prima neta (DATOS
-   * OFERTA fila PN). Auto x Km: prima total (DATOS OFERTA X KM fila PT), la
-   * neta se despeja. La tasa es neta / (casco + extras), como en el Excel.
-   * `null` borra la prima.
+   * Prima digitada del portal de la aseguradora, o traída de su API (Fase 4
+   * — `quoteOptions.source`/`rawResponse`, ver aig-quote-sync.service.ts).
+   * Anual: prima neta (DATOS OFERTA fila PN). Auto x Km: prima total (DATOS
+   * OFERTA X KM fila PT), la neta se despeja. La tasa es neta / (casco +
+   * extras), como en el Excel. `null` borra la prima.
    */
-  async setManualPremium(tx: Db, quoteOptionId: string, premiumCents: number | null) {
+  async setManualPremium(
+    tx: Db,
+    quoteOptionId: string,
+    premiumCents: number | null,
+    origin?: { source: "MANUAL" | "API"; rawResponse?: unknown },
+  ) {
     if (premiumCents == null) {
       await tx.update(quoteOptions).set(EMPTY_PREMIUM).where(eq(quoteOptions.id, quoteOptionId));
       return;
@@ -201,6 +207,12 @@ export const comparisonService = {
     const valueCents = (option.insuredValueCents ?? 0) + (option.extrasValueCents ?? 0);
     const rate = valueCents > 0 ? breakdown.netPremiumCents / valueCents : 0;
 
-    await tx.update(quoteOptions).set(premiumColumns(breakdown, rate)).where(eq(quoteOptions.id, quoteOptionId));
+    await tx
+      .update(quoteOptions)
+      .set({
+        ...premiumColumns(breakdown, rate),
+        ...(origin ? { source: origin.source, rawResponse: origin.rawResponse ?? null } : {}),
+      })
+      .where(eq(quoteOptions.id, quoteOptionId));
   },
 };

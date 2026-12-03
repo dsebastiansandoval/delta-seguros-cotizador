@@ -20,6 +20,10 @@ import { buildOfferColumn, type OfferColumn, type RiskPremium } from "./offer-sh
 import { applyDeductibleOverride, loadDeductibleOverrides, type DeductibleOverride } from "./deductible-override.repo";
 
 const ENGINE_CODES = new Set(["LATINA", "CONDOR"]);
+// Aseguradoras que cotizan solas contra su propia API ("Obtener planes") en
+// vez de motor local (ENGINE_CODES) o prima digitada a mano — ver
+// aig-quote-sync.service.ts. Hoy solo AIG.
+const API_QUOTE_CODES = new Set(["AIG"]);
 
 const EMPTY_ROWS = Object.fromEntries(OFFER_COVERAGE_ROWS.map((r) => [r.key, {}])) as Record<OfferCoverageKey, OfferCell>;
 
@@ -55,6 +59,7 @@ export type ConfigurationColumn = {
   code: string;
   name: string;
   isEngine: boolean;
+  isApiQuotable: boolean;
   settings: {
     included: boolean;
     coverageType: CoverageType;
@@ -301,6 +306,7 @@ export const offerService = {
           code,
           name,
           isEngine: !isKm && ENGINE_CODES.has(code),
+          isApiQuotable: API_QUOTE_CODES.has(code),
           settings: {
             included: settings.included,
             coverageType: settings.coverageType,

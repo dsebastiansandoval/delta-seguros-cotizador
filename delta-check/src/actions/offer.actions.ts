@@ -14,6 +14,7 @@ import { dollarsToCents } from "@/domains/shared/money";
 import { audit } from "@/domains/shared/audit";
 import { rateLimit } from "@/lib/rate-limit";
 import { premiumFromTotal } from "@/domains/quoting/services/premium.calculator";
+import { aigQuoteSyncService, type AigSyncResult } from "@/domains/quoting/services/aig-quote-sync.service";
 import type { ActionResult } from "./quote.actions";
 
 export async function getOfferConfiguration(quoteId: string) {
@@ -131,4 +132,34 @@ export async function saveOfferConfiguration(
     return { ok: true, value: undefined };
   }
   redirect(`/cotizar/autos/${quoteId.data}/comparar`);
+}
+
+/** "Obtener planes AIG" — cotiza por API todos los riesgos de la cotización y guarda las primas que AIG devuelva. */
+export async function fetchAigQuote(
+  _prevState: ActionResult<AigSyncResult> | null,
+  formData: FormData,
+): Promise<ActionResult<AigSyncResult>> {
+  const session = await requirePermission("quote:create");
+  requireBranch(session, "AUTOS");
+  await rateLimit(`aig-quote:${session.userId}`, { limit: 10, window: "1 m" });
+
+  const quoteId = uuid.safeParse(formData.get("quoteId"));
+  if (!quoteId.success) return { ok: false, errors: { form: ["Cotización inválida"] } };
+
+  const result = await withOrganization(session.organizationId, async (tx) => {
+    const sync = await aigQuoteSyncService.sync(tx, quoteId.data);
+    await audit(tx, {
+      organizationId: session.organizationId,
+      userId: session.userId,
+      action: "quote.aig_quote_synced",
+      entityType: "quotes",
+      entityId: quoteId.data,
+      metadata: { anyQuoted: sync.anyQuoted, risks: sync.risks },
+    });
+    return sync;
+  });
+
+  revalidatePath(`/cotizar/autos/${quoteId.data}/comparar`);
+  revalidatePath(`/cotizar/autos/${quoteId.data}/configurar`);
+  return { ok: true, value: result };
 }

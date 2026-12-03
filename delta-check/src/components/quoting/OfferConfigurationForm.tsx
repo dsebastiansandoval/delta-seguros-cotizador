@@ -1,9 +1,10 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
-import { previewKmRate, saveOfferConfiguration } from "@/actions/offer.actions";
+import { fetchAigQuote, previewKmRate, saveOfferConfiguration } from "@/actions/offer.actions";
 import type { ActionResult } from "@/actions/quote.actions";
 import type { ConfigurationColumn, OfferConfiguration } from "@/domains/quoting/offer/offer.service";
+import type { AigSyncResult } from "@/domains/quoting/services/aig-quote-sync.service";
 import { KM_BRACKETS, KM_BRACKET_LABELS } from "@/domains/quoting/constants";
 import { centsToDollars, dollarsToCents, formatUSD } from "@/domains/shared/money";
 
@@ -122,6 +123,48 @@ function KmPremiumInput({
   );
 }
 
+/**
+ * Botón "Obtener planes AIG" — cotiza por API todos los riesgos de la
+ * cotización y guarda de una vez las primas que AIG devuelva (no pasa por
+ * "Guardar": `fetchAigQuote` ya persiste con `comparisonService.setManualPremium`
+ * y `revalidatePath`, así que el resto de la grilla recibe los valores
+ * nuevos al re-renderizar).
+ */
+function AigFetchButton({ quoteId }: { quoteId: string }) {
+  const [state, dispatch, pending] = useActionState<ActionResult<AigSyncResult> | null, FormData>(fetchAigQuote, null);
+
+  function handleClick() {
+    const formData = new FormData();
+    formData.set("quoteId", quoteId);
+    startTransition(() => dispatch(formData));
+  }
+
+  return (
+    <div className="mt-1 flex flex-col items-center gap-1 normal-case">
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={pending}
+        className="rounded-md border border-border px-2 py-1 text-[11px] font-semibold disabled:opacity-60"
+      >
+        {pending ? "Cotizando…" : "Obtener planes AIG"}
+      </button>
+      {state?.ok === true && (
+        <ul className="text-left text-[10px] leading-tight">
+          {state.value.risks.map((r) => (
+            <li key={r.riskNumber} className={r.status === "QUOTED" ? "text-good" : "text-bad"}>
+              Riesgo {r.riskNumber}: {r.status === "QUOTED" ? "cotizado" : r.message ?? r.status}
+            </li>
+          ))}
+        </ul>
+      )}
+      {state?.ok === false && "form" in state.errors && (
+        <span className="text-[10px] text-bad">{state.errors.form[0]}</span>
+      )}
+    </div>
+  );
+}
+
 /** Pantalla intermedia equivalente a la hoja DATOS OFERTA del Excel. */
 export function OfferConfigurationForm({ config }: { config: OfferConfiguration }) {
   const [state, formAction, pending] = useActionState<ActionResult | null, FormData>(saveOfferConfiguration, null);
@@ -188,6 +231,7 @@ function AnnualGrid({ config }: { config: OfferConfiguration }) {
             {config.columns.map((c) => (
               <th key={c.insurerId} className="min-w-44 px-3 py-2 text-center text-xs font-bold uppercase tracking-wide">
                 {c.name}
+                {c.isApiQuotable && <AigFetchButton quoteId={config.quote.id} />}
               </th>
             ))}
           </tr>
@@ -285,6 +329,7 @@ function AnnualGrid({ config }: { config: OfferConfiguration }) {
                   <td key={c.insurerId} className="px-3 py-2 text-xs">
                     <input type="hidden" name="premiumOptionId" value={premium.quoteOptionId} />
                     <ManualPremiumInput
+                      key={String(premium.netPremiumCents)}
                       name={`premium:${premium.quoteOptionId}`}
                       defaultCents={premium.netPremiumCents}
                       valueCents={risk.insuredValueCents + risk.extrasValueCents}
@@ -311,7 +356,10 @@ function KmGrid({ config }: { config: OfferConfiguration }) {
     <div className="flex flex-col gap-4">
       <input type="hidden" name={`included:${column.insurerId}`} value="on" />
       <div className="grid max-w-3xl grid-cols-1 gap-3 rounded-xl border border-border bg-surface p-4 sm:grid-cols-2">
-        <p className="text-sm font-bold sm:col-span-2">{column.name} — Auto x Km</p>
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
+          <p className="text-sm font-bold">{column.name} — Auto x Km</p>
+          {column.isApiQuotable && <AigFetchButton quoteId={config.quote.id} />}
+        </div>
         <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
           Responsabilidad civil
           <AmountSelect name={`rc:${column.insurerId}`} options={column.options.rc} current={column.settings.rcAmountCents} />
@@ -345,6 +393,7 @@ function KmGrid({ config }: { config: OfferConfiguration }) {
                     <td key={km} className="px-3 py-2 text-xs">
                       <input type="hidden" name="premiumOptionId" value={premium.quoteOptionId} />
                       <KmPremiumInput
+                        key={String(premium.totalPremiumCents)}
                         name={`premium:${premium.quoteOptionId}`}
                         defaultCents={premium.totalPremiumCents}
                         valueCents={valueCents}
