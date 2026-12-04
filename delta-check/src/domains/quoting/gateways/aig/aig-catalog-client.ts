@@ -11,7 +11,11 @@ import type { AigMarca, AigModelo, AigVehicleCatalogMatch } from "./aig.types";
  * (mayúsculas, sin tildes, espacios colapsados) — nuestro catálogo interno
  * (`vehicle_brands`/`vehicle_models`) no tiene el `marCodigoCore`/
  * `modCodigoCore` de AIG, y no hay garantía de que los nombres coincidan
- * carácter a carácter.
+ * carácter a carácter. Un caso puntual ya detectado: nuestro catálogo
+ * escribe el cilindraje con punto decimal ("1.5", "1.6", "2.0") y el de AIG
+ * lo escribe sin punto ("15", "16", "20") — p.ej. nuestro "GROOVE LTZ AC 1.5
+ * 5P 4X2 TM" vs su "GROOVE LTZ AC 15 5P 4X2 TM" — por eso también se quita
+ * el punto antes de comparar.
  */
 function normalize(value: string): string {
   return value
@@ -19,7 +23,8 @@ function normalize(value: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .toUpperCase()
     .trim()
-    .replace(/\s+/g, " ");
+    .replace(/\s+/g, " ")
+    .replace(/\./g, "");
 }
 
 async function fetchMarcas(token: string): Promise<AigMarca[] | null> {
