@@ -1,7 +1,8 @@
 import { getAgentReport, getDashboardSummary } from "@/actions/dashboard.actions";
-import { recentMonths } from "@/domains/dashboard/services/agent-report";
 import { getAccess } from "@/domains/identity/services/rbac.service";
 import { formatUSD } from "@/domains/shared/money";
+import { DateRangeFilter } from "@/components/dashboard/DateRangeFilter";
+import { parseDashboardRange, type DashboardRange } from "@/domains/dashboard/services/date-range";
 
 /**
  * Bloque inicial del dashboard — mockup: `.kpi-row`/`.kpi`
@@ -60,30 +61,39 @@ function Breakdown({ title, rows }: { title: string; rows: Array<{ label: string
 
 const RISK_HEADER = { AUTOS: "Vehículos", SALUD: "Grupos" } as const;
 
-/** Producción por ejecutivo (BASE VEHICULOS por EJECUTIVO y MES). Filtro por GET para poder compartir el link. */
-async function AgentReport({ mes, ramo, branches }: { mes?: string; ramo?: string; branches: Set<"AUTOS" | "SALUD"> }) {
-  const report = await getAgentReport({ mes, ramo });
+/**
+ * Producción por ejecutivo (BASE VEHICULOS por EJECUTIVO y MES) — usa el
+ * mismo rango de fecha global del dashboard (pedido de Diego, dic-2026);
+ * solo conserva su propio filtro de ramo, por GET para poder compartir el
+ * link (`desde`/`hasta`/`todo` van como hidden para no perderse al cambiar
+ * de ramo).
+ */
+async function AgentReport({
+  desde,
+  hasta,
+  todo,
+  ramo,
+  branches,
+}: {
+  desde?: string;
+  hasta?: string;
+  todo?: string;
+  ramo?: string;
+  branches: Set<"AUTOS" | "SALUD">;
+}) {
+  const report = await getAgentReport({ desde, hasta, todo, ramo });
   const pct = (rate: number) => `${(rate * 100).toFixed(0)}%`;
 
   return (
     <section className="mb-6 rounded-xl border border-border bg-surface shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
-          Producción por ejecutivo · {report.month.label}
+          Producción por ejecutivo · {report.range.label}
         </h2>
         <form method="get" className="flex items-center gap-2 text-sm">
-          <select
-            name="mes"
-            defaultValue={report.month.value}
-            aria-label="Mes"
-            className="rounded-md border border-border bg-surface px-2 py-1"
-          >
-            {recentMonths(12).map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.label}
-              </option>
-            ))}
-          </select>
+          {desde && <input type="hidden" name="desde" value={desde} />}
+          {hasta && <input type="hidden" name="hasta" value={hasta} />}
+          {todo && <input type="hidden" name="todo" value={todo} />}
           <select
             name="ramo"
             defaultValue={report.branch ?? ""}
@@ -125,7 +135,7 @@ async function AgentReport({ mes, ramo, branches }: { mes?: string; ramo?: strin
             {report.rows.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-5 py-6 text-center text-muted">
-                  Sin cotizaciones en {report.month.label}.
+                  Sin cotizaciones en {report.range.label}.
                 </td>
               </tr>
             ) : (
@@ -142,8 +152,8 @@ async function AgentReport({ mes, ramo, branches }: { mes?: string; ramo?: strin
         </table>
       </div>
       <p className="border-t border-border px-5 py-2 text-xs text-muted">
-        Solo cotizaciones enviadas (los borradores no cuentan). Pólizas y prima de las cotizaciones hechas en el mes,
-        aunque se hayan emitido después.
+        Solo cotizaciones enviadas (los borradores no cuentan). Pólizas y prima de las cotizaciones hechas en el rango
+        elegido, aunque se hayan emitido después.
       </p>
     </section>
   );
@@ -152,9 +162,10 @@ async function AgentReport({ mes, ramo, branches }: { mes?: string; ramo?: strin
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mes?: string; ramo?: string }>;
+  searchParams: Promise<{ desde?: string; hasta?: string; todo?: string; ramo?: string }>;
 }) {
-  const { mes, ramo } = await searchParams;
+  const { desde, hasta, todo, ramo } = await searchParams;
+  const range: DashboardRange = parseDashboardRange({ desde, hasta, todo });
   const access = await getAccess();
   const branches = access?.branches ?? new Set<"AUTOS" | "SALUD">();
 
@@ -190,7 +201,7 @@ export default async function DashboardPage({
     );
   }
 
-  const summary = await getDashboardSummary();
+  const summary = await getDashboardSummary({ desde, hasta, todo });
 
   if (!summary) {
     return (
@@ -208,30 +219,32 @@ export default async function DashboardPage({
         <p className="mt-1 text-sm text-muted">Métricas</p>
       </header>
 
+      <DateRangeFilter desde={desde} hasta={hasta} todo={todo} />
+
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi
-          label="Cotizaciones · este mes"
+          label={`Cotizaciones · ${range.label}`}
           value={String(summary.monthly.quotes.total)}
-          delta={{ percent: summary.monthly.quotes.deltaPercent, note: "vs. mes anterior" }}
+          delta={{ percent: summary.monthly.quotes.deltaPercent, note: "vs. período anterior" }}
         />
         <Kpi
-          label="Pólizas nuevas · este mes"
+          label={`Pólizas nuevas · ${range.label}`}
           value={String(summary.monthly.policiesNuevas.total)}
-          delta={{ percent: summary.monthly.policiesNuevas.deltaPercent, note: "vs. mes anterior" }}
+          delta={{ percent: summary.monthly.policiesNuevas.deltaPercent, note: "vs. período anterior" }}
         />
         <Kpi
-          label="Renovaciones emitidas · este mes"
+          label={`Renovaciones emitidas · ${range.label}`}
           value={String(summary.monthly.policiesRenovaciones.total)}
-          delta={{ percent: summary.monthly.policiesRenovaciones.deltaPercent, note: "vs. mes anterior" }}
+          delta={{ percent: summary.monthly.policiesRenovaciones.deltaPercent, note: "vs. período anterior" }}
         />
         <Kpi
           label="Renovaciones pendientes"
           value={String(summary.monthly.renovacionesProximas30Dias)}
-          delta={{ percent: null, note: "próximos 30 días" }}
+          delta={{ percent: null, note: "próximos 30 días (fijo, no sigue el filtro de fecha)" }}
         />
       </div>
 
-      <AgentReport mes={mes} ramo={ramo} branches={branches} />
+      <AgentReport desde={desde} hasta={hasta} todo={todo} ramo={ramo} branches={branches} />
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card label="Cotizaciones" value={String(summary.quotes.total)} />

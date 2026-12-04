@@ -3,7 +3,8 @@ import type { Db } from "@/db";
 import { quoteOptions, quoteRisks, quotes } from "@/db/schema/quoting";
 import { policies, commissions, claims } from "@/db/schema/policies";
 import { users } from "@/db/schema/identity";
-import { buildAgentReport, type ReportMonth } from "./agent-report";
+import { buildAgentReport } from "./agent-report";
+import { previousEquivalentRange, type DashboardRange } from "./date-range";
 
 const toDateStr = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -25,8 +26,16 @@ function monthOverMonth(current: number, previous: number): number | null {
  * propio dominio ya genera, no algo extraído del archivo original.
  */
 export const dashboardService = {
-  /** Solo los ramos del usuario (users.branches), mismo criterio que Cartera y Back-office. */
-  async getSummary(tx: Db, organizationId: string, branches: Array<"AUTOS" | "SALUD">) {
+  /**
+   * Solo los ramos del usuario (users.branches), mismo criterio que Cartera
+   * y Back-office. `range` es el filtro de fecha global del dashboard
+   * (pedido de Diego, dic-2026: poder filtrar/manipular todos los KPIs, no
+   * solo "Producción por ejecutivo") — ver date-range.ts. La única
+   * excepción es "renovaciones próximas", que es una alerta operativa hacia
+   * adelante ("qué vence en los próximos 30 días desde hoy") y no se mueve
+   * con `range`.
+   */
+  async getSummary(tx: Db, organizationId: string, branches: Array<"AUTOS" | "SALUD">, range: DashboardRange) {
     // Secuencial, no Promise.all: `tx` es una transacción sobre una única
     // conexión — lanzar varias queries a la vez en la misma conexión es
     // comportamiento deprecado del driver `pg` (avisa en consola y dejará
@@ -34,13 +43,27 @@ export const dashboardService = {
     const quotesByStatus = await tx
       .select({ status: quotes.status, total: count() })
       .from(quotes)
-      .where(and(eq(quotes.organizationId, organizationId), inArray(quotes.branch, branches)))
+      .where(
+        and(
+          eq(quotes.organizationId, organizationId),
+          inArray(quotes.branch, branches),
+          gte(quotes.createdAt, range.start),
+          lt(quotes.createdAt, range.end),
+        ),
+      )
       .groupBy(quotes.status);
 
     const quotesByBranch = await tx
       .select({ branch: quotes.branch, total: count() })
       .from(quotes)
-      .where(and(eq(quotes.organizationId, organizationId), inArray(quotes.branch, branches)))
+      .where(
+        and(
+          eq(quotes.organizationId, organizationId),
+          inArray(quotes.branch, branches),
+          gte(quotes.createdAt, range.start),
+          lt(quotes.createdAt, range.end),
+        ),
+      )
       .groupBy(quotes.branch);
 
     const policyStats = await tx
@@ -50,14 +73,28 @@ export const dashboardService = {
         primaCents: sum(policies.premiumCents),
       })
       .from(policies)
-      .where(and(eq(policies.organizationId, organizationId), inArray(policies.branch, branches)))
+      .where(
+        and(
+          eq(policies.organizationId, organizationId),
+          inArray(policies.branch, branches),
+          gte(policies.createdAt, range.start),
+          lt(policies.createdAt, range.end),
+        ),
+      )
       .groupBy(policies.lifecycleStatus);
 
     const comisionesStats = await tx
       .select({ status: commissions.status, total: count(), montoCents: sum(commissions.amountCents) })
       .from(commissions)
       .innerJoin(policies, eq(policies.id, commissions.policyId))
-      .where(and(eq(commissions.organizationId, organizationId), inArray(policies.branch, branches)))
+      .where(
+        and(
+          eq(commissions.organizationId, organizationId),
+          inArray(policies.branch, branches),
+          gte(policies.createdAt, range.start),
+          lt(policies.createdAt, range.end),
+        ),
+      )
       .groupBy(commissions.status);
 
     // `claims.branch` es columna propia (no siempre hay policyId — un
@@ -66,20 +103,29 @@ export const dashboardService = {
     // el schema) — un innerJoin a policies acá dejaba FUERA del dashboard
     // justo a esos, que son la mayoría. BUG REAL, encontrado porque el
     // dashboard decía "sin datos" con 23 siniestros reales ya cargados.
+    // `claims` no tiene `createdAt` (no tiene timestamps) — se filtra por
+    // `reportedAt`, la única fecha que tiene la tabla.
     const siniestrosByStatus = await tx
       .select({ status: claims.status, total: count(), valorCents: sum(claims.claimValueCents) })
       .from(claims)
-      .where(and(eq(claims.organizationId, organizationId), inArray(claims.branch, branches)))
+      .where(
+        and(
+          eq(claims.organizationId, organizationId),
+          inArray(claims.branch, branches),
+          gte(claims.reportedAt, toDateStr(range.start)),
+          lt(claims.reportedAt, toDateStr(range.end)),
+        ),
+      )
       .groupBy(claims.status);
 
     // Fila de KPI del mockup visual (Cotizador-Delta-MVP-visual.html,
     // ARCHITECTURE.md §26) — mismas 4 métricas, pero con números reales de
     // Postgres en vez de los datos de ejemplo de la maqueta. Sin
     // equivalente en el Excel (ver comentario de arriba), así que el corte
-    // de "mes" es simple calendario, no una noción que venga de ahí.
+    // de fecha es el `range` elegido en el filtro del dashboard, no algo
+    // que venga de ahí.
     const now = new Date();
-    const startOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const previousRange = previousEquivalentRange(range);
     const in30Days = new Date(now);
     in30Days.setDate(in30Days.getDate() + 30);
 
@@ -87,7 +133,12 @@ export const dashboardService = {
       .select({ total: count() })
       .from(quotes)
       .where(
-        and(eq(quotes.organizationId, organizationId), inArray(quotes.branch, branches), gte(quotes.createdAt, startOfThisMonth)),
+        and(
+          eq(quotes.organizationId, organizationId),
+          inArray(quotes.branch, branches),
+          gte(quotes.createdAt, range.start),
+          lt(quotes.createdAt, range.end),
+        ),
       );
     const [quotesLastMonth] = await tx
       .select({ total: count() })
@@ -96,8 +147,8 @@ export const dashboardService = {
         and(
           eq(quotes.organizationId, organizationId),
           inArray(quotes.branch, branches),
-          gte(quotes.createdAt, startOfLastMonth),
-          lt(quotes.createdAt, startOfThisMonth),
+          gte(quotes.createdAt, previousRange.start),
+          lt(quotes.createdAt, previousRange.end),
         ),
       );
 
@@ -117,7 +168,8 @@ export const dashboardService = {
         and(
           eq(policies.organizationId, organizationId),
           inArray(policies.branch, branches),
-          gte(policies.createdAt, startOfThisMonth),
+          gte(policies.createdAt, range.start),
+          lt(policies.createdAt, range.end),
         ),
       )
       .groupBy(quotes.operationType);
@@ -131,8 +183,8 @@ export const dashboardService = {
         and(
           eq(policies.organizationId, organizationId),
           inArray(policies.branch, branches),
-          gte(policies.createdAt, startOfLastMonth),
-          lt(policies.createdAt, startOfThisMonth),
+          gte(policies.createdAt, previousRange.start),
+          lt(policies.createdAt, previousRange.end),
         ),
       )
       .groupBy(quotes.operationType);
@@ -164,7 +216,8 @@ export const dashboardService = {
         and(
           eq(commissions.organizationId, organizationId),
           inArray(policies.branch, branches),
-          gte(policies.createdAt, startOfThisMonth),
+          gte(policies.createdAt, range.start),
+          lt(policies.createdAt, range.end),
         ),
       );
     const [comisionLastMonth] = await tx
@@ -175,8 +228,8 @@ export const dashboardService = {
         and(
           eq(commissions.organizationId, organizationId),
           inArray(policies.branch, branches),
-          gte(policies.createdAt, startOfLastMonth),
-          lt(policies.createdAt, startOfThisMonth),
+          gte(policies.createdAt, previousRange.start),
+          lt(policies.createdAt, previousRange.end),
         ),
       );
 
@@ -228,21 +281,23 @@ export const dashboardService = {
   },
 
   /**
-   * Producción por ejecutivo del mes (y ramo) — ver agent-report.ts. Solo
-   * cuenta cotizaciones que se llegaron a enviar (no BORRADOR) — confirmado
-   * con Delta: un borrador sin enviar no es producción todavía. `branches`
-   * son los ramos del usuario (users.branches); `params.branch` acota más,
-   * dentro de esos ramos.
+   * Producción por ejecutivo del rango (y ramo) — ver agent-report.ts para
+   * el armado de filas; el rango de fecha es el mismo filtro global del
+   * dashboard (date-range.ts), no un mes propio. Solo cuenta cotizaciones
+   * que se llegaron a enviar (no BORRADOR) — confirmado con Delta: un
+   * borrador sin enviar no es producción todavía. `branches` son los ramos
+   * del usuario (users.branches); `params.branch` acota más, dentro de esos
+   * ramos.
    */
   async getAgentReport(
     tx: Db,
     organizationId: string,
-    params: { month: ReportMonth; branch?: "AUTOS" | "SALUD"; branches: Array<"AUTOS" | "SALUD"> },
+    params: { range: DashboardRange; branch?: "AUTOS" | "SALUD"; branches: Array<"AUTOS" | "SALUD"> },
   ) {
     const inMonth = and(
       eq(quotes.organizationId, organizationId),
-      gte(quotes.createdAt, params.month.start),
-      lt(quotes.createdAt, params.month.end),
+      gte(quotes.createdAt, params.range.start),
+      lt(quotes.createdAt, params.range.end),
       ne(quotes.status, "BORRADOR"),
       inArray(quotes.branch, params.branch ? [params.branch] : params.branches),
     );
