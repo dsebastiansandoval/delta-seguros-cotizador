@@ -8,6 +8,18 @@ const WEEKDAYS = ["D", "L", "M", "M", "J", "V", "S"];
 
 type Cell = { date: Date; iso: string } | null;
 
+/**
+ * `new Date("YYYY-MM-DD")` se interpreta como medianoche UTC — en una zona
+ * horaria negativa (Ecuador, UTC-5) eso cae en el día/mes anterior al leer
+ * los componentes en hora local. Se parsea a mano para construir la fecha
+ * en hora local, igual que `date-range.ts`.
+ */
+function parseLocalDate(iso: string | undefined | null, fallback: Date): Date {
+  const match = iso?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return fallback;
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
 function monthGrid(year: number, month: number): Cell[] {
   const firstWeekday = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -35,7 +47,7 @@ export function DateRangeFilter({ desde, hasta, todo }: { desde?: string; hasta?
   const [open, setOpen] = useState(false);
   const [draftStart, setDraftStart] = useState<string | null>(desde ?? null);
   const [draftEnd, setDraftEnd] = useState<string | null>(hasta ?? null);
-  const initialMonth = desde ? new Date(desde) : new Date();
+  const initialMonth = parseLocalDate(desde, new Date());
   const [viewYear, setViewYear] = useState(initialMonth.getFullYear());
   const [viewMonth, setViewMonth] = useState(initialMonth.getMonth());
 
@@ -99,6 +111,13 @@ export function DateRangeFilter({ desde, hasta, todo }: { desde?: string; hasta?
         onClick={() => {
           setDraftStart(desde ?? null);
           setDraftEnd(hasta ?? null);
+          // `desde` puede haber cambiado por un preset desde que este
+          // componente se montó (useState solo corre una vez al montar) —
+          // hay que resincronizar el mes visible cada vez que se abre, no
+          // solo en el primer render.
+          const base = parseLocalDate(desde, new Date());
+          setViewYear(base.getFullYear());
+          setViewMonth(base.getMonth());
           setOpen((v) => !v);
         }}
         className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground"
