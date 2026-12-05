@@ -141,6 +141,20 @@ export class EquisuizaQuoteAdapter {
     const eligibility = checkEquisuizaEligibility(input);
     if (!eligibility.eligible) return { status: "INELIGIBLE", reason: eligibility.reason };
 
+    // Se resuelve ANTES de llamar cualquier API (aunque el paso f) recién lo
+    // necesita): sin esto la tasa nunca se puede calcular, así que no vale
+    // la pena gastar las 5 llamadas previas (algunas con efectos reales —
+    // listas negras envía correo de cumplimiento) para fallar al final.
+    const catalogCodes = resolveEquisuizaVehicleCatalogCodes(input.vehicle.brand, input.vehicle.model);
+    if (!catalogCodes) {
+      return {
+        status: "ERROR",
+        step: "catalog",
+        message: "Falta el código de marca/modelo de Equisuiza para este vehículo (catálogo pendiente de Danilo)",
+        raw: {},
+      };
+    }
+
     const raw: EquisuizaRawTrace = {};
 
     const clientInfo = await callEquisuiza("/api/v1.1/gestioncliente/mantenimiento/cliente/consultarInformacion", {
@@ -185,16 +199,6 @@ export class EquisuizaQuoteAdapter {
     if (riskResponse.descripcion !== "VERDE") {
       const semaphore = riskResponse.descripcion === "ROJO" ? "ROJO" : "NARANJA";
       return { status: "RISK_BLOCKED", semaphore, message: riskResponse.mensaje || "Semáforo de riesgo no autoriza continuar", raw };
-    }
-
-    const catalogCodes = resolveEquisuizaVehicleCatalogCodes(input.vehicle.brand, input.vehicle.model);
-    if (!catalogCodes) {
-      return {
-        status: "ERROR",
-        step: "rate",
-        message: "Falta el código de marca/modelo de Equisuiza para este vehículo (catálogo pendiente de Danilo)",
-        raw,
-      };
     }
 
     const rate = await callEquisuiza("/api/v1/gestionproductos/poliza/cotizacion/calculo/tasa-comercial", {

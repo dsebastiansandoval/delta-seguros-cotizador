@@ -15,6 +15,7 @@ import { audit } from "@/domains/shared/audit";
 import { rateLimit } from "@/lib/rate-limit";
 import { premiumFromTotal } from "@/domains/quoting/services/premium.calculator";
 import { aigQuoteSyncService, type AigSyncResult } from "@/domains/quoting/services/aig-quote-sync.service";
+import { equisuizaQuoteSyncService, type EquisuizaSyncResult } from "@/domains/quoting/services/equisuiza-quote-sync.service";
 import type { ActionResult } from "./quote.actions";
 
 export async function getOfferConfiguration(quoteId: string) {
@@ -152,6 +153,36 @@ export async function fetchAigQuote(
       organizationId: session.organizationId,
       userId: session.userId,
       action: "quote.aig_quote_synced",
+      entityType: "quotes",
+      entityId: quoteId.data,
+      metadata: { anyQuoted: sync.anyQuoted, risks: sync.risks },
+    });
+    return sync;
+  });
+
+  revalidatePath(`/cotizar/autos/${quoteId.data}/comparar`);
+  revalidatePath(`/cotizar/autos/${quoteId.data}/configurar`);
+  return { ok: true, value: result };
+}
+
+/** "Obtener planes Equisuiza" — mismo patrón que fetchAigQuote, para la aseguradora SESA/Equisuiza. */
+export async function fetchEquisuizaQuote(
+  _prevState: ActionResult<EquisuizaSyncResult> | null,
+  formData: FormData,
+): Promise<ActionResult<EquisuizaSyncResult>> {
+  const session = await requirePermission("quote:create");
+  requireBranch(session, "AUTOS");
+  await rateLimit(`equisuiza-quote:${session.userId}`, { limit: 10, window: "1 m" });
+
+  const quoteId = uuid.safeParse(formData.get("quoteId"));
+  if (!quoteId.success) return { ok: false, errors: { form: ["Cotización inválida"] } };
+
+  const result = await withOrganization(session.organizationId, async (tx) => {
+    const sync = await equisuizaQuoteSyncService.sync(tx, quoteId.data);
+    await audit(tx, {
+      organizationId: session.organizationId,
+      userId: session.userId,
+      action: "quote.equisuiza_quote_synced",
       entityType: "quotes",
       entityId: quoteId.data,
       metadata: { anyQuoted: sync.anyQuoted, risks: sync.risks },

@@ -22,8 +22,9 @@ import { applyDeductibleOverride, loadDeductibleOverrides, type DeductibleOverri
 const ENGINE_CODES = new Set(["LATINA", "CONDOR"]);
 // Aseguradoras que cotizan solas contra su propia API ("Obtener planes") en
 // vez de motor local (ENGINE_CODES) o prima digitada a mano — ver
-// aig-quote-sync.service.ts. Hoy solo AIG.
-const API_QUOTE_CODES = new Set(["AIG"]);
+// aig-quote-sync.service.ts / equisuiza-quote-sync.service.ts. "SESA" es el
+// código interno de Equisuiza (ver seed.ts, displayNames).
+const API_QUOTE_CODES = new Set(["AIG", "SESA"]);
 
 const EMPTY_ROWS = Object.fromEntries(OFFER_COVERAGE_ROWS.map((r) => [r.key, {}])) as Record<OfferCoverageKey, OfferCell>;
 
