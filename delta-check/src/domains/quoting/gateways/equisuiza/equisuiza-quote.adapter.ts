@@ -81,18 +81,19 @@ function pickNumericField(raw: unknown, candidates: string[]): number | null {
 }
 
 /**
- * TODO(equisuiza): el Postman no trae un ejemplo de respuesta para Listas
- * Negras — estos nombres de campo (`bloqueado`/`enListaNegra`/`listaNegra`)
- * son una suposición razonable, no confirmada. **A propósito falla cerrado**:
- * si no reconoce ninguno de estos campos, trata la respuesta como no
- * concluyente y el llamador la bloquea igual (nunca sigue el flujo cuando
- * no se pudo confirmar que el cliente NO está en listas negras — el riesgo
- * de cumplimiento de equivocarse en sentido contrario es mucho mayor que
- * perder esta cotización puntual).
+ * Confirmado contra una respuesta real de staging (2026-12-05, cliente
+ * real): `{"error":0,"mensaje":"","respuesta":false}` — `respuesta` es el
+ * campo real (`true` = está en listas negras), no estaba en el Postman. Se
+ * dejan los nombres viejos (`bloqueado`/etc.) como respaldo defensivo por si
+ * algún otro ambiente responde distinto. **Sigue fallando cerrado**: si no
+ * reconoce ningún campo, trata la respuesta como no concluyente y el
+ * llamador la bloquea igual (el riesgo de cumplimiento de equivocarse en
+ * sentido contrario es mucho mayor que perder esta cotización puntual).
  */
 function parseBlacklistResponse(raw: unknown): "CLEAR" | "BLOCKED" | "UNKNOWN" {
   if (typeof raw !== "object" || raw === null) return "UNKNOWN";
   const obj = raw as Record<string, unknown>;
+  if (typeof obj.respuesta === "boolean") return obj.respuesta ? "BLOCKED" : "CLEAR";
   for (const key of ["bloqueado", "enListaNegra", "listaNegra", "esListaNegra"]) {
     if (typeof obj[key] === "boolean") return obj[key] ? "BLOCKED" : "CLEAR";
   }
