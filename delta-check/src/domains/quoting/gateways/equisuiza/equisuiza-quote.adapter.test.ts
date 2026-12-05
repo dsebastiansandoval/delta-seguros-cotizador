@@ -1,0 +1,206 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { env } from "@/lib/env";
+import { EquisuizaQuoteAdapter } from "./equisuiza-quote.adapter";
+import type { EquisuizaQuoteRequest } from "./equisuiza.types";
+
+/**
+ * Integración (HTTP mockeado) contra la cadena completa de 7 llamadas —
+ * ver equisuiza-quote.adapter.ts. Cubre: camino feliz, cada corte temprano
+ * (no elegible, lista negra, semáforo, formato inesperado) y el
+ * comportamiento "falla cerrado" ante respuestas ambiguas, que es la parte
+ * sensible en términos de seguridad/cumplimiento de esta integración.
+ */
+
+function baseRequest(overrides: Partial<EquisuizaQuoteRequest> = {}): EquisuizaQuoteRequest {
+  return {
+    client: {
+      documentNumber: "1710034065",
+      personType: "NATURAL",
+      firstName: "Juan",
+      lastName: "Pérez",
+      businessName: null,
+      gender: "MASCULINO",
+      maritalStatus: "SOLTERO",
+      birthDate: "1990-01-01",
+      email: "juan@example.com",
+      phone: "0999999999",
+      city: "QUITO",
+      address: "Av. Siempre Viva 123",
+    },
+    vehicle: {
+      plate: "PBX1234",
+      brand: "TOYOTA",
+      model: "YARIS",
+      year: 2020,
+      vehicleType: "SEDAN",
+      chassis: null,
+    },
+    commercialValueCents: 2_000_000, // $20,000
+    insuredValueCents: 2_000_000,
+    extrasValueCents: 0,
+    ...overrides,
+  };
+}
+
+function jsonResponse(status: number, body: unknown) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => JSON.stringify(body),
+  } as Response;
+}
+
+function textResponse(status: number, body: string) {
+  return { ok: status >= 200 && status < 300, status, text: async () => body } as Response;
+}
+
+const CLIENT_INFO_OK = jsonResponse(200, { data: {} });
+const BLACKLIST_CLEAR = jsonResponse(200, { error: 0, mensaje: "", respuesta: false });
+const BLACKLIST_BLOCKED = jsonResponse(200, { error: 0, mensaje: "", respuesta: true });
+const ACTIVE_POLICY_OK = jsonResponse(200, { data: [], codigo: 200, mensaje: "Success" });
+const VEHICLE_INFO_OK = jsonResponse(200, {
+  data: { placa: "PBX1234", marca: "TOYOTA", modelo: "YARIS", cod_marca: "377", cod_modelo: "892", cod_tipo: "77" },
+  codigo: 200,
+  mensaje: "Success",
+});
+const RISK_VERDE = jsonResponse(200, {
+  puntaje: "100",
+  codigoAlerta: "0",
+  descripcion: "VERDE",
+  indicador: null,
+  logs: "",
+  alertas: "",
+  mensaje: "",
+  codigo: 0,
+});
+const RATE_OK = jsonResponse(200, { Tasa: 0.0393 });
+const FINAL_PREMIUM_OK = jsonResponse(200, { PrimaNeta: 982.5, PrimaTotal: 1100.0 });
+
+describe("EquisuizaQuoteAdapter", () => {
+  const originalKey = env.EQUISUIZA_SUBSCRIPTION_KEY;
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    env.EQUISUIZA_SUBSCRIPTION_KEY = "test-subscription-key";
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    env.EQUISUIZA_SUBSCRIPTION_KEY = originalKey;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function queue(...responses: Array<Response | Promise<never>>) {
+    for (const r of responses) fetchMock.mockImplementationOnce(() => (r instanceof Promise ? r : Promise.resolve(r)));
+  }
+
+  it("devuelve NOT_CONFIGURED sin llamar a nada si no hay subscription key", async () => {
+    env.EQUISUIZA_SUBSCRIPTION_KEY = undefined;
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toEqual({ status: "NOT_CONFIGURED" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("devuelve INELIGIBLE sin llamar a ningún endpoint si no pasa las reglas de negocio", async () => {
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest({ client: { ...baseRequest().client, personType: "JURIDICA" } }));
+    expect(result).toMatchObject({ status: "INELIGIBLE" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("camino feliz: cotiza y arma la prima a partir de las 7 llamadas", async () => {
+    queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, VEHICLE_INFO_OK, RISK_VERDE, RATE_OK, FINAL_PREMIUM_OK);
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "QUOTED", netPremiumCents: 98_250, totalPremiumCents: 110_000, ratePercent: 0.0393 });
+    expect(fetchMock).toHaveBeenCalledTimes(7);
+  });
+
+  it("bloquea por listas negras y no sigue llamando al resto de la cadena", async () => {
+    queue(CLIENT_INFO_OK, BLACKLIST_BLOCKED);
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result.status).toBe("BLACKLISTED");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("falla cerrado si la respuesta de listas negras no trae ningún campo reconocido (cumplimiento)", async () => {
+    queue(CLIENT_INFO_OK, jsonResponse(200, { algo: "inesperado" }));
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "ERROR", step: "blacklist" });
+    if (result.status === "ERROR") expect(result.message).toContain("no concluyente");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("corta en 'vehicleInfo' si Equisuiza no tiene catálogo completo para la placa (cod_modelo null)", async () => {
+    queue(
+      CLIENT_INFO_OK,
+      BLACKLIST_CLEAR,
+      ACTIVE_POLICY_OK,
+      jsonResponse(200, { data: { placa: "PBX1234", marca: "TOYOTA", modelo: "YARIS", cod_marca: "377", cod_modelo: null, cod_tipo: "77" }, codigo: 200, mensaje: "Success" }),
+    );
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "ERROR", step: "vehicleInfo" });
+    if (result.status === "ERROR") expect(result.message).toContain("catálogo");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("corta en 'vehicleInfo' si esa llamada falla por red (ahora es obligatoria, no informativa)", async () => {
+    queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, Promise.reject(Object.assign(new Error("fail"), { name: "AbortError" })));
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "ERROR", step: "vehicleInfo" });
+    if (result.status === "ERROR") expect(result.message).toContain("no respondió a tiempo");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("bloquea por semáforo de riesgo NARANJA/ROJO sin calcular tasa", async () => {
+    queue(
+      CLIENT_INFO_OK,
+      BLACKLIST_CLEAR,
+      ACTIVE_POLICY_OK,
+      VEHICLE_INFO_OK,
+      jsonResponse(200, { puntaje: "10", codigoAlerta: "1", descripcion: "ROJO", indicador: null, logs: "", alertas: "", mensaje: "riesgo alto", codigo: 0 }),
+    );
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "RISK_BLOCKED", semaphore: "ROJO", message: "riesgo alto" });
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it("reporta ERROR de formato si la tasa comercial no trae ningún campo reconocido", async () => {
+    queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, VEHICLE_INFO_OK, RISK_VERDE, jsonResponse(200, { campoDesconocido: 1 }));
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "ERROR", step: "rate" });
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it("no revienta si Equisuiza responde texto no-JSON (ej. página de error de su API Manager)", async () => {
+    queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, VEHICLE_INFO_OK, RISK_VERDE, textResponse(200, "<html>502 Bad Gateway</html>"));
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "ERROR", step: "rate" });
+  });
+
+  it("nunca incluye la subscription key en el trace guardado (raw)", async () => {
+    queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, VEHICLE_INFO_OK, RISK_VERDE, RATE_OK, FINAL_PREMIUM_OK);
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(JSON.stringify(result)).not.toContain(env.EQUISUIZA_SUBSCRIPTION_KEY as string);
+  });
+
+  it("envía la subscription key solo como header, nunca en la URL ni el body", async () => {
+    queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, VEHICLE_INFO_OK, RISK_VERDE, RATE_OK, FINAL_PREMIUM_OK);
+    await new EquisuizaQuoteAdapter().quote(baseRequest());
+    for (const call of fetchMock.mock.calls) {
+      const [url, options] = call as [URL, RequestInit];
+      expect(url.toString()).not.toContain(env.EQUISUIZA_SUBSCRIPTION_KEY);
+      expect(JSON.stringify(options.body ?? "")).not.toContain(env.EQUISUIZA_SUBSCRIPTION_KEY as string);
+      expect((options.headers as Record<string, string>)["Ocp-Apim-Subscription-Key"]).toBe(env.EQUISUIZA_SUBSCRIPTION_KEY);
+    }
+  });
+
+  it("codifica la placa de forma segura en la query string aunque traiga caracteres especiales", async () => {
+    queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, VEHICLE_INFO_OK, RISK_VERDE, RATE_OK, FINAL_PREMIUM_OK);
+    const maliciousPlate = "ABC123\r\nX-Injected: 1";
+    await new EquisuizaQuoteAdapter().quote(baseRequest({ vehicle: { ...baseRequest().vehicle, plate: maliciousPlate } }));
+    const activePolicyUrl = fetchMock.mock.calls[2][0] as URL;
+    expect(activePolicyUrl.pathname.endsWith("/api/v1.1/gestionproductos/poliza/vehiculo/validarVigencia")).toBe(true);
+    expect(activePolicyUrl.searchParams.get("placa")).toBe(maliciousPlate);
+  });
+});
