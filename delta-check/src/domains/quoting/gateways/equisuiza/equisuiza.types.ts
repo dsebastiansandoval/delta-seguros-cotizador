@@ -7,12 +7,13 @@ import type { VehicleType } from "@/domains/catalog/vehicle-types";
  * (mismo formato para cualquier corredor, solo cambian los valores de
  * identidad) — no se inventó ningún nombre de campo.
  *
- * Las respuestas son `unknown` salvo la de Antifraude (única documentada,
- * en "Documentación API Antifraude.xlsx"): el Postman no trae ejemplos de
- * respuesta para las otras 6 llamadas. `equisuiza-quote.adapter.ts` las
- * parsea de forma defensiva y deja marcado con TODO dónde falta confirmar
- * contra una respuesta real del staging de Equisuiza antes de pasar esto a
- * producción.
+ * Las respuestas son `unknown` salvo Antifraude (documentada en
+ * "Documentación API Antifraude.xlsx") e Información de Vehículo
+ * (`EquisuizaVehicleInfoResponse`, confirmada contra una respuesta real de
+ * staging el 2026-12-05): el Postman no trae ejemplos de respuesta para las
+ * otras 5 llamadas. `equisuiza-quote.adapter.ts` las parsea de forma
+ * defensiva y deja marcado con TODO dónde falta confirmar contra una
+ * respuesta real del staging de Equisuiza antes de pasar esto a producción.
  */
 
 export type EquisuizaDocumentType = "CEDULA" | "RUC" | "PASAPORTE";
@@ -81,6 +82,29 @@ export type EquisuizaActivePolicyQuery = { placa: string; codUsuario: string };
 
 // d) Información de Vehículo — GET datosVehiculo?codOrigen=...&codUsuario=...&placa=...
 export type EquisuizaVehicleInfoQuery = { codOrigen: string; codUsuario: string; placa: string };
+
+/**
+ * Respuesta real de `datosVehiculo` (confirmada contra staging, 2026-12-05,
+ * placa real) — trae el catálogo interno de marca/modelo de Equisuiza para
+ * ESE vehículo puntual (`cod_marca`/`cod_modelo`), que es lo que alimenta
+ * `CodMarca`/`CodModeloBase` en el paso f). No es un catálogo estático que
+ * haya que pedirle a Danilo: se resuelve por placa, uno por uno. `data: null`
+ * con `codigo !== 200` significa que esa placa no está registrada en el
+ * sistema de Equisuiza (no se puede calcular la tasa para ese vehículo).
+ */
+export type EquisuizaVehicleInfoResponse = {
+  data: {
+    placa: string;
+    marca: string;
+    modelo: string;
+    cod_marca: string;
+    cod_modelo: string;
+    cod_tipo: string;
+    [key: string]: unknown;
+  } | null;
+  codigo: number;
+  mensaje: string;
+};
 
 // e) Analizar Riesgo (Antifraude/FRISS) — POST ObtenerScore. Única request+response confirmada
 // (campo a campo) contra "Documentación API Antifraude.xlsx".

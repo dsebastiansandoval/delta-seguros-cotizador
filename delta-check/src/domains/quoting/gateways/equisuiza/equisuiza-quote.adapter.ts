@@ -8,9 +8,14 @@ import {
   buildRateRequest,
   buildRiskRequest,
   buildVehicleInfoQuery,
-  resolveEquisuizaVehicleCatalogCodes,
 } from "./equisuiza-request-builder";
-import type { EquisuizaQuoteRequest, EquisuizaQuoteResult, EquisuizaRawTrace, EquisuizaRiskResponse } from "./equisuiza.types";
+import type {
+  EquisuizaQuoteRequest,
+  EquisuizaQuoteResult,
+  EquisuizaRawTrace,
+  EquisuizaRiskResponse,
+  EquisuizaVehicleInfoResponse,
+} from "./equisuiza.types";
 
 const TIMEOUT_MS = 10_000;
 
@@ -104,6 +109,21 @@ function parseRiskResponse(raw: unknown): EquisuizaRiskResponse | null {
 }
 
 /**
+ * Confirmado contra una respuesta real de staging (placa real, 2026-12-05):
+ * ver doc de `EquisuizaVehicleInfoResponse`. `codigo !== 200` o `data` nulo
+ * (placa no registrada en el sistema de Equisuiza) significa que no hay con
+ * qué calcular la tasa para este vehículo.
+ */
+function parseVehicleInfoResponse(raw: unknown): { codMarca: string; codModeloBase: string } | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const response = raw as EquisuizaVehicleInfoResponse;
+  if (response.codigo !== 200 || !response.data) return null;
+  const { cod_marca: codMarca, cod_modelo: codModeloBase } = response.data;
+  if (typeof codMarca !== "string" || typeof codModeloBase !== "string") return null;
+  return { codMarca, codModeloBase };
+}
+
+/**
  * TODO(equisuiza): confirmar el nombre real del campo de tasa en la
  * respuesta de "f) Cálculo de Tasa" contra staging — `tasa`/`Tasa`/`rate`
  * son los candidatos más probables por convención, no una respuesta vista.
@@ -127,8 +147,10 @@ function parseFinalPremium(raw: unknown): { netPremium: number; totalPremium: nu
 /**
  * Orquesta la cadena completa de Equisuiza para un riesgo de Autos:
  * a) Información Cliente → b) Listas Negras → c) Póliza vigente (opcional,
- * informativo) → d) Información de Vehículo (informativo) → e) Antifraude
- * (semáforo, solo VERDE continúa) → f) Tasa comercial → g) Prima final.
+ * informativo) → d) Información de Vehículo (**obligatorio**: es la fuente
+ * del catálogo marca/modelo por placa — `CodMarca`/`CodModeloBase` para el
+ * paso f, no un catálogo estático) → e) Antifraude (semáforo, solo VERDE
+ * continúa) → f) Tasa comercial → g) Prima final.
  *
  * Nunca lanza — cualquier corte del flujo (no elegible, lista negra,
  * semáforo no verde, error de red/parseo) vuelve como un `status` distinto
@@ -140,20 +162,6 @@ export class EquisuizaQuoteAdapter {
 
     const eligibility = checkEquisuizaEligibility(input);
     if (!eligibility.eligible) return { status: "INELIGIBLE", reason: eligibility.reason };
-
-    // Se resuelve ANTES de llamar cualquier API (aunque el paso f) recién lo
-    // necesita): sin esto la tasa nunca se puede calcular, así que no vale
-    // la pena gastar las 5 llamadas previas (algunas con efectos reales —
-    // listas negras envía correo de cumplimiento) para fallar al final.
-    const catalogCodes = resolveEquisuizaVehicleCatalogCodes(input.vehicle.brand, input.vehicle.model);
-    if (!catalogCodes) {
-      return {
-        status: "ERROR",
-        step: "catalog",
-        message: "Falta el código de marca/modelo de Equisuiza para este vehículo (catálogo pendiente de Danilo)",
-        raw: {},
-      };
-    }
 
     const raw: EquisuizaRawTrace = {};
 
@@ -186,7 +194,17 @@ export class EquisuizaQuoteAdapter {
       method: "GET",
       query: buildVehicleInfoQuery(input),
     });
-    raw.vehicleInfo = vehicleInfo.ok ? vehicleInfo.data : { error: vehicleInfo.message };
+    if (!vehicleInfo.ok) return { status: "ERROR", step: "vehicleInfo", message: vehicleInfo.message, raw };
+    raw.vehicleInfo = vehicleInfo.data;
+    const catalogCodes = parseVehicleInfoResponse(vehicleInfo.data);
+    if (!catalogCodes) {
+      return {
+        status: "ERROR",
+        step: "vehicleInfo",
+        message: "Equisuiza no tiene datos de catálogo (marca/modelo) registrados para esta placa",
+        raw,
+      };
+    }
 
     const risk = await callEquisuiza("/api/v1/gestionadministrativafinanciera/riesgos/friss/ObtenerScore", {
       method: "POST",

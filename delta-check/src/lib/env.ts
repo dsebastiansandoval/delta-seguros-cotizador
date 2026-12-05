@@ -48,15 +48,21 @@ const envSchema = z.object({
 
   // Equisuiza (SESA) — cotización de Autos por API (nov-2026). Opcional:
   // sin EQUISUIZA_SUBSCRIPTION_KEY, el gateway devuelve NOT_CONFIGURED y esa
-  // aseguradora sigue cotizándose a mano, como hoy. USER_CODE/ORIGIN_CODE son
-  // los campos "parametrizables" que Danilo mencionó (usuario/origen que la
-  // cuenta de staging/producción de Equisuiza nos asigne) — el ejemplo del
-  // Postman usa "admin" en staging. BASE_URL cambia de staging a producción
-  // sin cambiar la forma de los payloads (mismo criterio que STAGING.md).
+  // aseguradora sigue cotizándose a mano, como hoy. USER_CODE es
+  // "parametrizable" (Danilo, nov-2026) y en staging cualquier valor sirve —
+  // el Postman trae "admin"/"USRDIRECTOS"/"doviedo" según el endpoint, todos
+  // funcionan igual. ORIGIN_CODE **no** es libre: probado en vivo contra
+  // staging (2026-12-05) que con "Cotizador Delta Seguros" (inventado)
+  // `datosVehiculo` responde codigo:500 en cualquier placa, y con
+  // "Web Corredores" (el valor real del Postman, mismo texto que
+  // EQUISUIZA_IDENTITY.channel) responde 200 con los datos del vehículo. En
+  // producción puede cambiar si Equisuiza asigna uno específico a Delta
+  // Seguros. BASE_URL cambia de staging a producción sin cambiar la forma de
+  // los payloads (mismo criterio que STAGING.md).
   EQUISUIZA_SUBSCRIPTION_KEY: z.string().optional(), // header Ocp-Apim-Subscription-Key
   EQUISUIZA_BASE_URL: z.string().default("https://apimgr.equinoccialonline.com/cotizacion/staging"),
   EQUISUIZA_USER_CODE: z.string().default("admin"),
-  EQUISUIZA_ORIGIN_CODE: z.string().default("Cotizador Delta Seguros"),
+  EQUISUIZA_ORIGIN_CODE: z.string().default("Web Corredores"),
 
   // AIG (Metropolitana) — cotización de Autos por API, productos iGAuto y
   // Kilómetros Paquete (nov-2026, Wilber Íñiguez). A diferencia de Equisuiza,

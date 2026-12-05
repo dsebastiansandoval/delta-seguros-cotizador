@@ -132,26 +132,6 @@ export function buildRiskRequest(input: EquisuizaQuoteRequest): EquisuizaRiskReq
   };
 }
 
-/**
- * CodMarca/CodModeloBase son el catálogo interno de marca/modelo de
- * Equisuiza (números, ej. "359"/"243" para GREAT WALL/HAVAL H6 en su
- * ejemplo) — no vienen en el Postman que compartieron ni existe todavía un
- * mapeo marca/modelo texto → código acá. Sin eso no se puede armar el
- * request real de la tasa comercial.
- *
- * TODO(equisuiza): pedirle a Danilo el catálogo de marca/modelo de
- * Equisuiza (o el endpoint para consultarlo) y completar esto antes de
- * habilitar el paso f) en `equisuiza-quote.adapter.ts`.
- */
-export function resolveEquisuizaVehicleCatalogCodes(
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- firma final queda así una vez exista el catálogo real
-  brand: string,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- idem
-  model: string,
-): { codMarca: string; codModeloBase: string } | null {
-  return null;
-}
-
 export function buildRateRequest(
   input: EquisuizaQuoteRequest,
   codes: { codMarca: string; codModeloBase: string },
