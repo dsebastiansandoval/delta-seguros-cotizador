@@ -20,16 +20,18 @@ import type {
 const TIMEOUT_MS = 10_000;
 
 /**
- * "f) Cálculo de Tasa" es muchísimo más lento que el resto — medido en vivo
- * contra staging (2026-12-05): 54.8s. Con el timeout general de 10s nunca
- * terminaba de responder ("no respondió a tiempo"), aunque el servicio
- * funcionaba bien. 50s dentro de maxDuration=60 (tope del plan Hobby de
- * Vercel, ver page.tsx) deja ~10s de margen para el resto de la cadena
- * (típicamente 1-2s cada una). Si esto resulta ser la latencia normal de
- * Equisuiza y no algo puntual, vale la pena preguntarle a Danilo — 55s para
- * calcular una tasa es muy lento para un flujo de "ventas en línea".
+ * "f) Cálculo de Tasa" dio 54.8s en una medición puntual contra staging
+ * (2026-12-05) con el timeout general de 10s, que agotaba el tiempo antes de
+ * que respondiera. Pero NO es su latencia habitual: 6 llamadas seguidas
+ * después, misma request, dieron 1.2-2.5s (promedio ~1.57s) — ese primer
+ * 54.8s fue un caso puntual (posible cold start de su lado), no el
+ * comportamiento normal del endpoint. Se le da un timeout más generoso que
+ * al resto (20s, el doble de margen que al resto de la cadena) para tolerar
+ * una lentitud ocasional sin hacer esperar casi un minuto en un colgado
+ * real; maxDuration=60 en la página (ver page.tsx) queda como margen extra,
+ * no porque se espere usarlo.
  */
-const RATE_TIMEOUT_MS = 50_000;
+const RATE_TIMEOUT_MS = 20_000;
 
 /**
  * Cliente HTTP mínimo contra el API Manager de Equisuiza — mismo patrón de

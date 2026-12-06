@@ -5,9 +5,11 @@ import { OfferConfigurationForm } from "@/components/quoting/OfferConfigurationF
 
 /**
  * Sube el límite de los Server Actions de esta página (incluido
- * `fetchEquisuizaQuote`) al tope del plan Hobby de Vercel (60s) — "f)
- * Cálculo de Tasa" de Equisuiza tardó 54.8s en una medición real contra
- * staging (2026-12-05), muy por encima del default de Next (10s en Hobby).
+ * `fetchEquisuizaQuote`) al tope del plan Hobby de Vercel (60s). Equisuiza
+ * responde normalmente en 1-2s, pero una medición puntual contra staging
+ * (2026-12-05) dio 54.8s — ver RATE_TIMEOUT_MS en equisuiza-quote.adapter.ts.
+ * Este tope es margen de seguridad para ese caso raro, no el tiempo
+ * esperado de cada visita a la página.
  */
 export const maxDuration = 60;
 
