@@ -1,5 +1,5 @@
 import { env } from "@/lib/env";
-import { checkEquisuizaEligibility } from "./equisuiza-eligibility";
+import { checkEquisuizaEligibility, MIN_PREMIUM_CENTS } from "./equisuiza-eligibility";
 import {
   buildActivePolicyQuery,
   buildBlacklistRequest,
@@ -257,10 +257,13 @@ export class EquisuizaQuoteAdapter {
     const premium = parseFinalPremium(finalPremium.data);
     if (!premium) return { status: "ERROR", step: "finalPremium", message: "Respuesta de prima final con formato inesperado", raw };
 
+    const totalPremiumCents = Math.round(premium.totalPremium * 100);
+    if (totalPremiumCents < MIN_PREMIUM_CENTS) return { status: "BELOW_MINIMUM_PREMIUM", totalPremiumCents, raw };
+
     return {
       status: "QUOTED",
       netPremiumCents: Math.round(premium.netPremium * 100),
-      totalPremiumCents: Math.round(premium.totalPremium * 100),
+      totalPremiumCents,
       ratePercent,
       raw,
     };

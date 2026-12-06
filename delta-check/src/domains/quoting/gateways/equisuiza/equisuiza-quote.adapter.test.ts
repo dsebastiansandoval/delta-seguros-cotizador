@@ -169,6 +169,20 @@ describe("EquisuizaQuoteAdapter", () => {
     expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
+  it("bloquea con BELOW_MINIMUM_PREMIUM si la prima total calculada queda por debajo de USD 400", async () => {
+    queue(
+      CLIENT_INFO_OK,
+      BLACKLIST_CLEAR,
+      ACTIVE_POLICY_OK,
+      VEHICLE_INFO_OK,
+      RISK_VERDE,
+      RATE_OK,
+      jsonResponse(200, { Error: 0, Mensaje: null, Respuesta: JSON.stringify({ PrimaNeta: 300, PrimaTotal: 350 }) }),
+    );
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "BELOW_MINIMUM_PREMIUM", totalPremiumCents: 35_000 });
+  });
+
   it("reporta ERROR de formato si la tasa comercial no trae ningún campo reconocido", async () => {
     queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, VEHICLE_INFO_OK, RISK_VERDE, jsonResponse(200, { campoDesconocido: 1 }));
     const result = await new EquisuizaQuoteAdapter().quote(baseRequest());

@@ -13,16 +13,20 @@ import type { EquisuizaQuoteRequest } from "./equisuiza.types";
  *   vehicle-types.ts) — por construcción, cualquier vehículo con
  *   `vehicleType` asignado ya cumple esto, porque el selector del
  *   formulario no ofrece otro valor.
+ * - Prima mínima: USD 400 — esta NO se puede chequear acá (depende de la
+ *   prima que calcule Equisuiza), se exporta como constante y la aplica
+ *   `equisuiza-quote.adapter.ts` después del paso g).
  *
- * Se corre ANTES de llamar cualquier API — si no es elegible, ni se intenta
- * la cadena (ahorra las 6 llamadas, algunas de pago/con cupo limitado).
- * Server-side siempre, nunca solo en el formulario (dinero real).
+ * Las demás se corren ANTES de llamar cualquier API — si no es elegible, ni
+ * se intenta la cadena (ahorra las 6 llamadas, algunas de pago/con cupo
+ * limitado). Server-side siempre, nunca solo en el formulario (dinero real).
  */
 
 const MAX_VEHICLE_VALUE_CENTS = 150_000 * 100;
 const MAX_VEHICLE_AGE_YEARS = 12;
 const VALUE_TOLERANCE = 0.15;
 const MAX_EXTRAS_RATIO = 0.2;
+export const MIN_PREMIUM_CENTS = 400 * 100;
 
 export type EligibilityResult = { eligible: true } | { eligible: false; reason: string };
 

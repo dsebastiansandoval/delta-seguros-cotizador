@@ -44,6 +44,8 @@ function resultMessage(result: EquisuizaQuoteResult): string | undefined {
       return "Cliente en listas negras de Equisuiza (compliance)";
     case "RISK_BLOCKED":
       return result.message;
+    case "BELOW_MINIMUM_PREMIUM":
+      return `Prima calculada (USD ${(result.totalPremiumCents / 100).toFixed(2)}) por debajo de la prima mínima de Equisuiza (USD 400)`;
     case "ERROR":
       return `${result.step}: ${result.message}`;
     default:
@@ -158,7 +160,8 @@ export const equisuizaQuoteSyncService = {
 
         const result = await adapter.quote(request);
         if (result.status !== "QUOTED") {
-          return { riskNumber: risk.riskNumber, status: result.status === "BLACKLISTED" || result.status === "RISK_BLOCKED" ? "INELIGIBLE" : result.status, message: resultMessage(result) };
+          const isIneligibleOutcome = result.status === "BLACKLISTED" || result.status === "RISK_BLOCKED" || result.status === "BELOW_MINIMUM_PREMIUM";
+          return { riskNumber: risk.riskNumber, status: isIneligibleOutcome ? "INELIGIBLE" : result.status, message: resultMessage(result) };
         }
 
         const option = options.find((o) => o.quoteRiskId === risk.id);

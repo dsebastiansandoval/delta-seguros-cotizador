@@ -238,6 +238,8 @@ export type EquisuizaQuoteResult =
   | { status: "BLACKLISTED"; raw: EquisuizaRawTrace }
   | { status: "RISK_BLOCKED"; semaphore: "NARANJA" | "ROJO"; message: string; raw: EquisuizaRawTrace }
   | { status: "ERROR"; step: string; message: string; raw: EquisuizaRawTrace }
+  /** Prima mínima de Equisuiza (USD 400, ver MIN_PREMIUM_CENTS) — solo se sabe después de calcular. */
+  | { status: "BELOW_MINIMUM_PREMIUM"; totalPremiumCents: number; raw: EquisuizaRawTrace }
   | {
       status: "QUOTED";
       netPremiumCents: number;
