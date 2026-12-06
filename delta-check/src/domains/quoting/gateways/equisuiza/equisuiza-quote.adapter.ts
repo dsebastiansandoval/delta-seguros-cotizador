@@ -20,6 +20,18 @@ import type {
 const TIMEOUT_MS = 10_000;
 
 /**
+ * "f) Cálculo de Tasa" es muchísimo más lento que el resto — medido en vivo
+ * contra staging (2026-12-05): 54.8s. Con el timeout general de 10s nunca
+ * terminaba de responder ("no respondió a tiempo"), aunque el servicio
+ * funcionaba bien. 50s dentro de maxDuration=60 (tope del plan Hobby de
+ * Vercel, ver page.tsx) deja ~10s de margen para el resto de la cadena
+ * (típicamente 1-2s cada una). Si esto resulta ser la latencia normal de
+ * Equisuiza y no algo puntual, vale la pena preguntarle a Danilo — 55s para
+ * calcular una tasa es muy lento para un flujo de "ventas en línea".
+ */
+const RATE_TIMEOUT_MS = 50_000;
+
+/**
  * Cliente HTTP mínimo contra el API Manager de Equisuiza — mismo patrón de
  * timeout que `EcuadorApiPlateLookupAdapter`, pero con el header propio de
  * Equisuiza (`Ocp-Apim-Subscription-Key`, Azure API Management) en vez de
@@ -27,13 +39,13 @@ const TIMEOUT_MS = 10_000;
  */
 async function callEquisuiza(
   path: string,
-  options: { method: "GET" | "POST"; body?: unknown; query?: Record<string, string> },
+  options: { method: "GET" | "POST"; body?: unknown; query?: Record<string, string>; timeoutMs?: number },
 ): Promise<{ ok: true; data: unknown } | { ok: false; message: string }> {
   const url = new URL(`${env.EQUISUIZA_BASE_URL}${path}`);
   for (const [key, value] of Object.entries(options.query ?? {})) url.searchParams.set(key, value);
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? TIMEOUT_MS);
 
   try {
     const res = await fetch(url, {
@@ -67,17 +79,6 @@ function safeJsonParse(text: string): unknown {
   } catch {
     return text;
   }
-}
-
-/** Busca el primer campo presente de una lista de nombres candidatos — ver notas de "TODO(equisuiza)" en cada parser abajo. */
-function pickNumericField(raw: unknown, candidates: string[]): number | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  for (const key of candidates) {
-    const value = (raw as Record<string, unknown>)[key];
-    if (typeof value === "number") return value;
-    if (typeof value === "string" && value.trim() !== "" && !Number.isNaN(Number(value))) return Number(value);
-  }
-  return null;
 }
 
 /**
@@ -125,23 +126,38 @@ function parseVehicleInfoResponse(raw: unknown): { codMarca: string; codModeloBa
 }
 
 /**
- * TODO(equisuiza): confirmar el nombre real del campo de tasa en la
- * respuesta de "f) Cálculo de Tasa" contra staging — `tasa`/`Tasa`/`rate`
- * son los candidatos más probables por convención, no una respuesta vista.
+ * Confirmado contra una respuesta real de staging (2026-12-05):
+ * `{"Error":0,"Mensaje":null,"Respuesta":"0.0470"}` — la tasa viene en
+ * `Respuesta`, como string, no como `Tasa`/`tasa`/`rate` (ninguno existía).
  */
 function parseRateResponse(raw: unknown): number | null {
-  return pickNumericField(raw, ["Tasa", "tasa", "rate", "porcentaje"]);
+  if (typeof raw !== "object" || raw === null) return null;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.Respuesta !== "string") return null;
+  const value = Number(obj.Respuesta);
+  return Number.isNaN(value) ? null : value;
 }
 
 /**
- * TODO(equisuiza): confirmar los nombres reales de prima neta/total en la
- * respuesta de "g) Cotización final" contra staging — mismos candidatos
- * por convención de nombres en español que usa el resto de sus APIs.
+ * Confirmado contra una respuesta real de staging (2026-12-05): el sobre es
+ * igual al de la tasa (`Error`/`Mensaje`/`Respuesta`), pero acá `Respuesta`
+ * es un string con OTRO JSON adentro (doble serializado) — ahí sí vienen
+ * `PrimaNeta`/`PrimaTotal` (y más datos: impuestos desglosados, coberturas,
+ * etc. — no usados hoy, solo se guardan completos en `raw.finalPremium`).
  */
 function parseFinalPremium(raw: unknown): { netPremium: number; totalPremium: number } | null {
-  const netPremium = pickNumericField(raw, ["PrimaNeta", "primaNeta", "ValorPrimaNeta", "prima_neta"]);
-  const totalPremium = pickNumericField(raw, ["PrimaTotal", "primaTotal", "ValorPrimaTotal", "prima_total", "Total"]);
-  if (netPremium == null || totalPremium == null) return null;
+  if (typeof raw !== "object" || raw === null) return null;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.Respuesta !== "string") return null;
+  let inner: unknown;
+  try {
+    inner = JSON.parse(obj.Respuesta);
+  } catch {
+    return null;
+  }
+  if (typeof inner !== "object" || inner === null) return null;
+  const { PrimaNeta: netPremium, PrimaTotal: totalPremium } = inner as Record<string, unknown>;
+  if (typeof netPremium !== "number" || typeof totalPremium !== "number") return null;
   return { netPremium, totalPremium };
 }
 
@@ -223,6 +239,7 @@ export class EquisuizaQuoteAdapter {
     const rate = await callEquisuiza("/api/v1/gestionproductos/poliza/cotizacion/calculo/tasa-comercial", {
       method: "POST",
       body: buildRateRequest(input, catalogCodes),
+      timeoutMs: RATE_TIMEOUT_MS,
     });
     if (!rate.ok) return { status: "ERROR", step: "rate", message: rate.message, raw };
     raw.rate = rate.data;

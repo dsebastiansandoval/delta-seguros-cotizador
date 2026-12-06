@@ -73,8 +73,12 @@ const RISK_VERDE = jsonResponse(200, {
   mensaje: "",
   codigo: 0,
 });
-const RATE_OK = jsonResponse(200, { Tasa: 0.0393 });
-const FINAL_PREMIUM_OK = jsonResponse(200, { PrimaNeta: 982.5, PrimaTotal: 1100.0 });
+const RATE_OK = jsonResponse(200, { Error: 0, Mensaje: null, Respuesta: "0.0393" });
+const FINAL_PREMIUM_OK = jsonResponse(200, {
+  Error: 0,
+  Mensaje: null,
+  Respuesta: JSON.stringify({ ResultCode: 0, ResultDescription: "", PrimaNeta: 982.5, PrimaTotal: 1100.0 }),
+});
 
 describe("EquisuizaQuoteAdapter", () => {
   const originalKey = env.EQUISUIZA_SUBSCRIPTION_KEY;
@@ -170,6 +174,20 @@ describe("EquisuizaQuoteAdapter", () => {
     const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
     expect(result).toMatchObject({ status: "ERROR", step: "rate" });
     expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it("reporta ERROR de formato si el JSON interno de 'Respuesta' en la prima final no parsea", async () => {
+    queue(
+      CLIENT_INFO_OK,
+      BLACKLIST_CLEAR,
+      ACTIVE_POLICY_OK,
+      VEHICLE_INFO_OK,
+      RISK_VERDE,
+      RATE_OK,
+      jsonResponse(200, { Error: 0, Mensaje: null, Respuesta: "{esto no es json" }),
+    );
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "ERROR", step: "finalPremium" });
   });
 
   it("no revienta si Equisuiza responde texto no-JSON (ej. página de error de su API Manager)", async () => {

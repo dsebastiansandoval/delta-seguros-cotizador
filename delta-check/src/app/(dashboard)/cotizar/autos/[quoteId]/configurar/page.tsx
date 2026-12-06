@@ -3,6 +3,14 @@ import { notFound } from "next/navigation";
 import { getOfferConfiguration } from "@/actions/offer.actions";
 import { OfferConfigurationForm } from "@/components/quoting/OfferConfigurationForm";
 
+/**
+ * Sube el límite de los Server Actions de esta página (incluido
+ * `fetchEquisuizaQuote`) al tope del plan Hobby de Vercel (60s) — "f)
+ * Cálculo de Tasa" de Equisuiza tardó 54.8s en una medición real contra
+ * staging (2026-12-05), muy por encima del default de Next (10s en Hobby).
+ */
+export const maxDuration = 60;
+
 export default async function ConfigurarOfertaPage({ params }: { params: Promise<{ quoteId: string }> }) {
   const { quoteId } = await params;
   const config = await getOfferConfiguration(quoteId);
