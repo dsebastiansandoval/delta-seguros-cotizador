@@ -54,7 +54,8 @@ function textResponse(status: number, body: string) {
   return { ok: status >= 200 && status < 300, status, text: async () => body } as Response;
 }
 
-const CLIENT_INFO_OK = jsonResponse(200, { data: {} });
+const CLIENT_INFO_OK = jsonResponse(200, { data: { cli_cod_est_civil: 2, cli_est_civil: "CASADO" }, codigo: 200, mensaje: "Success" });
+const CLIENT_INFO_UNKNOWN_CLIENT = jsonResponse(200, { data: null, codigo: 404, mensaje: "No encontrado" });
 const BLACKLIST_CLEAR = jsonResponse(200, { error: 0, mensaje: "", respuesta: false });
 const BLACKLIST_BLOCKED = jsonResponse(200, { error: 0, mensaje: "", respuesta: true });
 const ACTIVE_POLICY_OK = jsonResponse(200, { data: [], codigo: 200, mensaje: "Success" });
@@ -118,6 +119,21 @@ describe("EquisuizaQuoteAdapter", () => {
     const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
     expect(result).toMatchObject({ status: "QUOTED", netPremiumCents: 98_250, totalPremiumCents: 110_000, ratePercent: 0.0393 });
     expect(fetchMock).toHaveBeenCalledTimes(7);
+  });
+
+  it("usa el estado civil que Equisuiza resuelve para ese cliente, no un valor fijo", async () => {
+    queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, VEHICLE_INFO_OK, RISK_VERDE, RATE_OK, FINAL_PREMIUM_OK);
+    await new EquisuizaQuoteAdapter().quote(baseRequest());
+    const rateCallBody = JSON.parse((fetchMock.mock.calls[5][1] as RequestInit).body as string);
+    expect(rateCallBody.CodEstadoCivil).toBe(2);
+  });
+
+  it("cae al default sin confirmar si Equisuiza no conoce todavía al cliente", async () => {
+    queue(CLIENT_INFO_UNKNOWN_CLIENT, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, VEHICLE_INFO_OK, RISK_VERDE, RATE_OK, FINAL_PREMIUM_OK);
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result.status).toBe("QUOTED");
+    const rateCallBody = JSON.parse((fetchMock.mock.calls[5][1] as RequestInit).body as string);
+    expect(rateCallBody.CodEstadoCivil).toBe(1);
   });
 
   it("bloquea por listas negras y no sigue llamando al resto de la cadena", async () => {

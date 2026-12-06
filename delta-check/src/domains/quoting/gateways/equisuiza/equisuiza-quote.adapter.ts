@@ -10,6 +10,7 @@ import {
   buildVehicleInfoQuery,
 } from "./equisuiza-request-builder";
 import type {
+  EquisuizaClientInfoResponse,
   EquisuizaQuoteRequest,
   EquisuizaQuoteResult,
   EquisuizaRawTrace,
@@ -18,6 +19,16 @@ import type {
 } from "./equisuiza.types";
 
 const TIMEOUT_MS = 10_000;
+
+/**
+ * Sin confirmar — es el valor del ejemplo del Postman (nunca verificado
+ * contra una respuesta real; de hecho esa misma request de ejemplo traía
+ * "CASADO" junto a este "1", y ya confirmamos contra staging que CASADO es
+ * en realidad 2). Solo se usa cuando Equisuiza no conoce al cliente (recién
+ * nuevo, nunca cotizado con ellos) y por lo tanto `clientInfo` no devuelve
+ * `cli_cod_est_civil` — no hay forma de adivinar bien sin su tabla real.
+ */
+const DEFAULT_COD_ESTADO_CIVIL = 1;
 
 /**
  * "f) Cálculo de Tasa" dio 54.8s en una medición puntual contra staging
@@ -128,6 +139,20 @@ function parseVehicleInfoResponse(raw: unknown): { codMarca: string; codModeloBa
 }
 
 /**
+ * Confirmado contra una respuesta real de staging (2026-12-05, cliente
+ * real): trae `cli_cod_est_civil` ya resuelto por Equisuiza para ESE
+ * cliente puntual. `null` cuando no lo conocen todavía (cliente nuevo) —
+ * el llamador cae a `DEFAULT_COD_ESTADO_CIVIL` en ese caso.
+ */
+function parseClientEstadoCivilCode(raw: unknown): number | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const response = raw as EquisuizaClientInfoResponse;
+  if (response.codigo !== 200 || !response.data) return null;
+  const code = response.data.cli_cod_est_civil;
+  return typeof code === "number" ? code : null;
+}
+
+/**
  * Confirmado contra una respuesta real de staging (2026-12-05):
  * `{"Error":0,"Mensaje":null,"Respuesta":"0.0470"}` — la tasa viene en
  * `Respuesta`, como string, no como `Tasa`/`tasa`/`rate` (ninguno existía).
@@ -189,6 +214,8 @@ export class EquisuizaQuoteAdapter {
       body: buildClientInfoRequest(input),
     });
     raw.clientInfo = clientInfo.ok ? clientInfo.data : { error: clientInfo.message };
+    const clientEstadoCivilCode = clientInfo.ok ? parseClientEstadoCivilCode(clientInfo.data) : null;
+    const codEstadoCivil = clientEstadoCivilCode ?? DEFAULT_COD_ESTADO_CIVIL;
 
     const blacklist = await callEquisuiza("/api/v1.1/gestioncliente/mantenimiento/gci/cliente-lista-negra-avanzado", {
       method: "POST",
@@ -240,7 +267,7 @@ export class EquisuizaQuoteAdapter {
 
     const rate = await callEquisuiza("/api/v1/gestionproductos/poliza/cotizacion/calculo/tasa-comercial", {
       method: "POST",
-      body: buildRateRequest(input, catalogCodes),
+      body: buildRateRequest(input, catalogCodes, codEstadoCivil),
       timeoutMs: RATE_TIMEOUT_MS,
     });
     if (!rate.ok) return { status: "ERROR", step: "rate", message: rate.message, raw };

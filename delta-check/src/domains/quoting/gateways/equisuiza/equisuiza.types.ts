@@ -59,6 +59,20 @@ export type EquisuizaClientInfoRequest = {
   bEnviarEmailLA: boolean;
 };
 
+/**
+ * Respuesta real de "a) Información Cliente" (confirmada contra staging,
+ * 2026-12-05, cliente real) — solo se usa `cli_cod_est_civil` hoy (ver
+ * CodEstadoCivil en equisuiza-request-builder.ts); el resto de campos no se
+ * necesita todavía. `data: null` con `codigo !== 200` significa que
+ * Equisuiza no conoce a este cliente (no tiene con qué resolver su estado
+ * civil — el adaptador usa un default sin confirmar en ese caso).
+ */
+export type EquisuizaClientInfoResponse = {
+  data: { cli_cod_est_civil?: number; [key: string]: unknown } | null;
+  codigo: number;
+  mensaje: string;
+};
+
 // b) Listas Negras — POST cliente-lista-negra-avanzado
 export type EquisuizaBlacklistRequest = {
   sUSERCODE: string;

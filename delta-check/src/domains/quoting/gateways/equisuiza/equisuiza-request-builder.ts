@@ -135,6 +135,7 @@ export function buildRiskRequest(input: EquisuizaQuoteRequest): EquisuizaRiskReq
 export function buildRateRequest(
   input: EquisuizaQuoteRequest,
   codes: { codMarca: string; codModeloBase: string },
+  codEstadoCivil: number,
 ): EquisuizaRateRequest {
   const { vehicle } = input;
   return {
@@ -151,10 +152,13 @@ export function buildRateRequest(
     MetodoCalculo: 3,
     Edad: age(input.client.birthDate),
     CodSexo: input.client.gender === "FEMENINO" ? "F" : "M",
-    // TODO(equisuiza): CodEstadoCivil es un código numérico de Equisuiza
-    // (no vino su tabla 1=?/2=?/...) — queda fijo en 1 hasta confirmarlo
-    // contra una respuesta real de staging.
-    CodEstadoCivil: 1,
+    // CodEstadoCivil: código numérico de Equisuiza (no una tabla fija de
+    // texto→código) — lo resuelve `equisuiza-quote.adapter.ts` leyendo
+    // `cli_cod_est_civil` de la respuesta de "a) Información Cliente" para
+    // ESTE cliente puntual (confirmado contra staging: CASADO = 2, no 1
+    // como asumía este mismo ejemplo del Postman). Acá solo se recibe ya
+    // resuelto.
+    CodEstadoCivil: codEstadoCivil,
     HijosMayores18: false,
     ValorSugerido: input.commercialValueCents / 100,
     ValorAsistencia: 0,
