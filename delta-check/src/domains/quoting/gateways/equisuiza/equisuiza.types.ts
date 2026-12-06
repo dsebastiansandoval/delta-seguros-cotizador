@@ -7,13 +7,14 @@ import type { VehicleType } from "@/domains/catalog/vehicle-types";
  * (mismo formato para cualquier corredor, solo cambian los valores de
  * identidad) — no se inventó ningún nombre de campo.
  *
- * Las respuestas son `unknown` salvo Antifraude (documentada en
- * "Documentación API Antifraude.xlsx") e Información de Vehículo
- * (`EquisuizaVehicleInfoResponse`, confirmada contra una respuesta real de
- * staging el 2026-12-05): el Postman no trae ejemplos de respuesta para las
- * otras 5 llamadas. `equisuiza-quote.adapter.ts` las parsea de forma
- * defensiva y deja marcado con TODO dónde falta confirmar contra una
- * respuesta real del staging de Equisuiza antes de pasar esto a producción.
+ * El Postman no trae ejemplos de respuesta para ninguna llamada salvo
+ * Antifraude (documentada aparte en "Documentación API Antifraude.xlsx") —
+ * las otras 6 se confirmaron recién probando contra staging con datos
+ * reales (2026-12-05): Información Cliente, Listas Negras, Póliza Vigente,
+ * Información de Vehículo, Cálculo de Tasa y Cotización Final. Quedan
+ * tipadas acá tal cual se vieron. `equisuiza-quote.adapter.ts` las sigue
+ * parseando de forma defensiva (nunca asumir que la forma no cambia), pero
+ * ya no son una suposición por convención.
  */
 
 export type EquisuizaDocumentType = "CEDULA" | "RUC" | "PASAPORTE";

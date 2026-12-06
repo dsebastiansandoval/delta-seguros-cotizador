@@ -168,9 +168,9 @@ export function buildRateRequest(
 
 /**
  * CodTarifa/CodTipoProducto/CodSucursal/Ramo/Zona vienen marcados "fijo" en
- * el ejemplo que compartió Equisuiza — se asume que no cambian por
- * corredor/producto (todo riesgo vehículos), pero falta confirmarlo contra
- * una respuesta real de staging antes de producción.
+ * el ejemplo que compartió Equisuiza. Confirmado: con estos mismos valores
+ * tal cual, una llamada real a staging (2026-12-05) devolvió una prima
+ * válida completa (PrimaNeta/PrimaTotal) — no son solo el ejemplo, funcionan.
  */
 export function buildFinalPremiumRequest(input: EquisuizaQuoteRequest, ratePercent: number): EquisuizaFinalPremiumRequest {
   return {
