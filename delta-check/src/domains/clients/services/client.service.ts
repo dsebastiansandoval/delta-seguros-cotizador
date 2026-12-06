@@ -80,6 +80,8 @@ export const clientService = {
       | "gender"
       | "email"
       | "phone"
+      | "city"
+      | "address"
       | "executive"
       | "vendor"
     > & { vehicles: VehicleRiskInput[] },
@@ -97,6 +99,8 @@ export const clientService = {
       gender: input.gender,
       email: input.email || undefined,
       phone: input.phone,
+      city: input.city,
+      address: input.address,
       executive: input.executive,
       vendor: input.vendor,
       assignedAgentId: agentId,
@@ -152,6 +156,8 @@ export const clientService = {
       | "gender"
       | "email"
       | "phone"
+      | "city"
+      | "address"
       | "executive"
       | "vendor"
     > & { assignedAgentId: string; vehicles: Array<VehicleRiskInput & { vehicleId: string | null }> },
@@ -169,6 +175,8 @@ export const clientService = {
       gender: input.gender,
       email: input.email || undefined,
       phone: input.phone,
+      city: input.city,
+      address: input.address,
       executive: input.executive,
       vendor: input.vendor,
       assignedAgentId: input.assignedAgentId,

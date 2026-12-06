@@ -164,6 +164,10 @@ const baseAutoQuoteSchema = z.object({
   gender: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["MASCULINO", "FEMENINO"]).optional()),
   email: z.preprocess((v) => (v === "" ? undefined : v), z.email().optional()),
   phone: optionalText(),
+  // Lo exige Equisuiza (aseg_direccion/aseg_ciudad del paso de Antifraude)
+  // — el formulario solo los muestra cuando esa aseguradora participa.
+  city: optionalText(),
+  address: optionalText(),
   // FUENTE (ARCHITECTURE.md §24) ya no se pide en el formulario — a pedido
   // de Delta. `clients.source` se queda en la base para datos viejos, pero
   // ningún flujo nuevo lo llena (ver client.service.ts).
@@ -301,6 +305,8 @@ export const newAutoQuoteSchema = baseAutoQuoteSchema
       gender: data.personType === "NATURAL" ? data.gender : undefined,
       email: data.email,
       phone: data.phone,
+      city: data.city,
+      address: data.address,
       executive: data.executive,
       vendor: data.vendor,
       vehicles,

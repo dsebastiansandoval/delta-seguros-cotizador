@@ -253,6 +253,13 @@
       "when": 1795922140247,
       "tag": "0035_tricky_black_crow",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796526511627,
+      "tag": "0036_far_squadron_supreme",
+      "breakpoints": true
     }
   ]
 }

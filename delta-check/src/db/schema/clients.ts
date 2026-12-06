@@ -32,6 +32,11 @@ export const clients = pgTable("clients", {
   gender: genderEnum("gender"),
   email: text("email"),
   phone: text("phone"),
+  // Lo exige Equisuiza (integración API) para `aseg_direccion`/`aseg_ciudad`
+  // del paso e) Antifraude — ver equisuiza-request-builder.ts. Opcionales:
+  // solo se piden en el formulario cuando esa aseguradora participa.
+  city: text("city"),
+  address: text("address"),
   source: text("source"), // FUENTE del Excel
   // EJECUTIVO del Excel (DATOS VH!D8) — ya no es asignable: desde que se
   // agregó VENDEDOR (abajo), este campo es puramente de auditoría, siempre

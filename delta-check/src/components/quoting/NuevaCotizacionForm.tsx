@@ -37,6 +37,8 @@ export type EditAutoQuoteData = {
     birthDate: string | null;
     maritalStatus: string | null;
     gender: string | null;
+    city: string | null;
+    address: string | null;
     vendor: string | null;
   };
   modality: "ANUAL" | "POR_KM";
@@ -162,6 +164,14 @@ export function NuevaCotizacionForm({
   const [selectedInsurerIds, setSelectedInsurerIds] = useState<string[]>([]);
   const aigInsurerId = insurers.find((i) => i.code === "AIG")?.id;
   const showFuelType = isEditing || (aigInsurerId != null && selectedInsurerIds.includes(aigInsurerId));
+
+  // Ciudad/dirección del cliente — los exige Equisuiza (aseg_ciudad/
+  // aseg_direccion del paso de Antifraude) para cotizar por API. Mismo
+  // criterio que showFuelType/AIG arriba: al editar no hay InsurerPicker
+  // (no se sabe qué aseguradoras participan desde acá), así que se muestran
+  // siempre para no esconder un dato ya guardado.
+  const sesaInsurerId = insurers.find((i) => i.code === "SESA")?.id;
+  const showClientLocationFields = isEditing || (sesaInsurerId != null && selectedInsurerIds.includes(sesaInsurerId));
 
   // Elegir aseguradoras es su propio paso (pedido de David, nov-2026): se ve
   // solo eso, con "Siguiente" para pasar al resto del formulario — no todo
@@ -507,6 +517,30 @@ export function NuevaCotizacionForm({
             className="rounded-lg border border-border bg-surface px-3 py-2 text-muted"
           />
         </label>
+
+        {showClientLocationFields && (
+          <>
+            <label className="flex flex-col gap-1 text-sm">
+              Ciudad del cliente
+              <input
+                name="city"
+                defaultValue={editQuote?.client.city ?? ""}
+                placeholder="Lo exige Equisuiza"
+                className="rounded-lg border border-border bg-surface px-3 py-2"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm">
+              Dirección del cliente
+              <input
+                name="address"
+                defaultValue={editQuote?.client.address ?? ""}
+                placeholder="Lo exige Equisuiza"
+                className="rounded-lg border border-border bg-surface px-3 py-2"
+              />
+            </label>
+          </>
+        )}
 
         <div className="flex items-end">
           <RenewalLookupButton

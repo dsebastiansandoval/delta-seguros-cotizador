@@ -140,10 +140,8 @@ export const equisuizaQuoteSyncService = {
             birthDate: client.birthDate,
             email: client.email,
             phone: client.phone,
-            // No existen hoy en clients (ARCHITECTURE.md / clients schema) —
-            // Equisuiza los recibe vacíos hasta que se agreguen al formulario.
-            city: null,
-            address: null,
+            city: client.city,
+            address: client.address,
           },
           vehicle: {
             plate: risk.plate,
