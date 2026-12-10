@@ -5,17 +5,22 @@ import { lookupEquisuizaClientByDocument } from "@/actions/lookup.actions";
 import { isValidCedula, isValidRuc } from "@/domains/lookup/cedula.validator";
 
 /**
- * Prellenado silencioso de `cli_cod_est_civil` de Equisuiza al perder foco
- * "Documento" — solo cuando Equisuiza participa (`enabled`). A propósito
- * sin mensaje visible ni autocompletado del <select> "Estado civil": ese
- * código solo alimenta CodEstadoCivil del paso f) de Equisuiza (ver
- * equisuiza-quote.adapter.ts) y puede venir desactualizado del lado de
- * ellos — mezclarlo con nuestro propio campo de estado civil (que también
- * usan AIG/Latina/Cóndor) sería un riesgo de dato cruzado sin beneficio.
+ * Prellenado de "a) Información Cliente" de Equisuiza al perder foco
+ * "Documento" — solo cuando Equisuiza participa (`enabled`). `onFound`
+ * recibe todo lo que vino: `codEstadoCivil` (siempre, es la condición de
+ * "FOUND") y, si vinieron, `city`/`address`/`maritalStatus`/`gender` —
+ * cada uno se usa distinto en el formulario:
  *
- * El código va a `onFound` como estado de React — ver la nota en
- * useEquisuizaVehicleLookup.ts sobre por qué un `<input type="hidden">`
- * no controlado (ref + .value =) pierde el valor en el siguiente render.
+ * - `codEstadoCivil` va oculto, sin tocar el <select> "Estado civil" — ese
+ *   código solo alimenta CodEstadoCivil del paso f) de Equisuiza (ver
+ *   equisuiza-quote.adapter.ts) y no tiene por qué coincidir con el
+ *   `maritalStatus` que sí ven AIG/Latina/Cóndor.
+ * - `city`/`address` SÍ prellenan los campos visibles (se bloquean
+ *   después, ver NuevaCotizacionForm.tsx) — nadie más los exige hoy, así
+ *   que no hay con qué chocar.
+ * - `maritalStatus`/`gender` (en texto) son solo una SUGERENCIA — igual
+ *   que useGenderSuggestion.ts: se ofrecen, nunca pisan un valor que el
+ *   agente ya haya elegido a mano.
  */
 export function useEquisuizaClientLookup({
   enabled,
@@ -24,7 +29,13 @@ export function useEquisuizaClientLookup({
 }: {
   enabled: boolean;
   documentTypeRef: RefObject<HTMLSelectElement | null>;
-  onFound: (codEstadoCivil: number) => void;
+  onFound: (info: {
+    codEstadoCivil: number;
+    city: string | null;
+    address: string | null;
+    maritalStatus: "CASADO" | "DIVORCIADO" | "SOLTERO" | "UNION_DE_HECHO" | "VIUDO" | null;
+    gender: "MASCULINO" | "FEMENINO" | null;
+  }) => void;
 }) {
   const [pending, startTransition] = useTransition();
   const lastLookedUp = useRef<string | null>(null);
@@ -42,7 +53,15 @@ export function useEquisuizaClientLookup({
       try {
         const result = await lookupEquisuizaClientByDocument(value);
         lastLookedUp.current = value;
-        if (result.status === "FOUND") onFound(result.codEstadoCivil);
+        if (result.status === "FOUND") {
+          onFound({
+            codEstadoCivil: result.codEstadoCivil,
+            city: result.city,
+            address: result.address,
+            maritalStatus: result.maritalStatus,
+            gender: result.gender,
+          });
+        }
       } catch {
         // Silencioso — no bloquea el flujo; si esto falla, "Obtener planes
         // Equisuiza" lo resuelve solo más tarde (mismo criterio que si

@@ -77,14 +77,26 @@ export type EquisuizaClientInfoRequest = {
 
 /**
  * Respuesta real de "a) Información Cliente" (confirmada contra staging,
- * 2026-12-05, cliente real) — solo se usa `cli_cod_est_civil` hoy (ver
- * CodEstadoCivil en equisuiza-request-builder.ts); el resto de campos no se
- * necesita todavía. `data: null` con `codigo !== 200` significa que
- * Equisuiza no conoce a este cliente (no tiene con qué resolver su estado
- * civil — el adaptador usa un default sin confirmar en ese caso).
+ * 2026-12-05, cliente real) — `cli_cod_est_civil` alimenta CodEstadoCivil
+ * (ver equisuiza-request-builder.ts); `cli_dir_ciudad`/`cli_dir_detalle`/
+ * `cli_est_civil`/`cli_genero` se usan para prellenar/sugerir Ciudad,
+ * Dirección, Estado civil y Género del cliente (ver
+ * useEquisuizaClientLookup.ts) — el resto de campos no se necesita
+ * todavía. `data: null` con `codigo !== 200` significa que Equisuiza no
+ * conoce a este cliente (el adaptador usa un default sin confirmar para
+ * el estado civil en ese caso, y simplemente no sugiere nada más).
  */
 export type EquisuizaClientInfoResponse = {
-  data: { cli_cod_est_civil?: number; [key: string]: unknown } | null;
+  data:
+    | {
+        cli_cod_est_civil?: number;
+        cli_dir_ciudad?: string;
+        cli_dir_detalle?: string;
+        cli_est_civil?: string;
+        cli_genero?: string;
+        [key: string]: unknown;
+      }
+    | null;
   codigo: number;
   mensaje: string;
 };

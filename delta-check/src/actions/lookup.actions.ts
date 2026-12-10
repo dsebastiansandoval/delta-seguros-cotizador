@@ -10,7 +10,7 @@ import type { DocumentLookupResult } from "@/domains/lookup/gateways/cedula-look
 import type { VehiclePlateLookupResult } from "@/domains/lookup/gateways/vehicle-plate-lookup.gateway";
 import type { BirthDateLookupResult } from "@/domains/lookup/gateways/birthdate-lookup.gateway";
 import {
-  lookupEquisuizaClientEstadoCivil,
+  lookupEquisuizaClientInfo,
   lookupEquisuizaVehicleCatalog,
   type EquisuizaLookupResult,
 } from "@/domains/quoting/gateways/equisuiza/equisuiza-quote.adapter";
@@ -196,18 +196,25 @@ export async function lookupAigVehicleCatalog(
 }
 
 /**
- * Estado civil que Equisuiza ya tiene resuelto para este cliente — dispara
- * al perder foco "Documento" SOLO cuando SESA está marcada (ver
+ * Datos que Equisuiza ya tiene resueltos para este cliente (estado civil,
+ * ciudad, dirección, estado civil/género en texto) — dispara al perder
+ * foco "Documento" SOLO cuando SESA está marcada (ver
  * useEquisuizaClientLookup.ts). Es PII de un tercero, mismo permiso que
  * `lookupPersonByDocument`.
  */
-export async function lookupEquisuizaClientByDocument(
-  documentNumber: string,
-): Promise<EquisuizaLookupResult<{ codEstadoCivil: number }>> {
+export async function lookupEquisuizaClientByDocument(documentNumber: string): Promise<
+  EquisuizaLookupResult<{
+    codEstadoCivil: number;
+    city: string | null;
+    address: string | null;
+    maritalStatus: "CASADO" | "DIVORCIADO" | "SOLTERO" | "UNION_DE_HECHO" | "VIUDO" | null;
+    gender: "MASCULINO" | "FEMENINO" | null;
+  }>
+> {
   const session = await requirePermission("client:read_pii");
   await rateLimit(`lookup:${session.userId}`, { limit: 20, window: "1 m" });
 
-  const result = await lookupEquisuizaClientEstadoCivil(documentNumber);
+  const result = await lookupEquisuizaClientInfo(documentNumber);
 
   if (result.status === "FOUND") {
     await withOrganization(session.organizationId, (tx) =>

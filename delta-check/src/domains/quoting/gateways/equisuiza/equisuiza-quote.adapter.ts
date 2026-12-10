@@ -333,8 +333,37 @@ export async function lookupEquisuizaVehicleCatalog(
   return { status: "FOUND", marca: data.marca, modelo: data.modelo, codMarca: codes.codMarca, codModeloBase: codes.codModeloBase };
 }
 
-/** Mismo criterio que lookupEquisuizaVehicleCatalog, para "a) Información Cliente" por cédula/RUC. */
-export async function lookupEquisuizaClientEstadoCivil(documentNumber: string): Promise<EquisuizaLookupResult<{ codEstadoCivil: number }>> {
+/** "CASADO"/"DIVORCIADO"/"SOLTERO"/"VIUDO" coinciden tal cual; "UNION LIBRE" es nuestro UNION_DE_HECHO — mismo mapeo que maritalStatusForRisk en equisuiza-request-builder.ts, pero a la inversa. */
+function maritalStatusFromEquisuiza(text: string | undefined): EquisuizaQuoteRequest["client"]["maritalStatus"] {
+  if (text === "UNION LIBRE") return "UNION_DE_HECHO";
+  if (text === "CASADO" || text === "DIVORCIADO" || text === "SOLTERO" || text === "VIUDO") return text;
+  return null;
+}
+
+function genderFromEquisuiza(text: string | undefined): EquisuizaQuoteRequest["client"]["gender"] {
+  if (text === "M") return "MASCULINO";
+  if (text === "F") return "FEMENINO";
+  return null;
+}
+
+/**
+ * Mismo criterio que lookupEquisuizaVehicleCatalog, para "a) Información
+ * Cliente" por cédula/RUC — además del estado civil (código, para
+ * CodEstadoCivil), trae ciudad/dirección y estado civil/género en texto
+ * para prellenar/sugerir esos campos del formulario (ver
+ * useEquisuizaClientLookup.ts). `city`/`address`/`maritalStatus`/`gender`
+ * vienen `null` individualmente si ese campo puntual no vino en la
+ * respuesta — no todo o nada.
+ */
+export async function lookupEquisuizaClientInfo(documentNumber: string): Promise<
+  EquisuizaLookupResult<{
+    codEstadoCivil: number;
+    city: string | null;
+    address: string | null;
+    maritalStatus: EquisuizaQuoteRequest["client"]["maritalStatus"];
+    gender: EquisuizaQuoteRequest["client"]["gender"];
+  }>
+> {
   if (!env.EQUISUIZA_SUBSCRIPTION_KEY) return { status: "NOT_CONFIGURED" };
 
   const clientInfo = await callEquisuiza("/api/v1.1/gestioncliente/mantenimiento/cliente/consultarInformacion", {
@@ -346,5 +375,13 @@ export async function lookupEquisuizaClientEstadoCivil(documentNumber: string): 
   const codEstadoCivil = parseClientEstadoCivilCode(clientInfo.data);
   if (codEstadoCivil == null) return { status: "NOT_FOUND" };
 
-  return { status: "FOUND", codEstadoCivil };
+  const data = (clientInfo.data as EquisuizaClientInfoResponse).data!;
+  return {
+    status: "FOUND",
+    codEstadoCivil,
+    city: data.cli_dir_ciudad ?? null,
+    address: data.cli_dir_detalle ?? null,
+    maritalStatus: maritalStatusFromEquisuiza(data.cli_est_civil),
+    gender: genderFromEquisuiza(data.cli_genero),
+  };
 }

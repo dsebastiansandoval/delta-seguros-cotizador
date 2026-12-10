@@ -115,6 +115,9 @@ export function NuevaCotizacionForm({
   const businessNameRef = useRef<HTMLInputElement>(null);
   const provinceRef = useRef<HTMLInputElement>(null);
   const genderRef = useRef<HTMLSelectElement>(null);
+  const maritalStatusRef = useRef<HTMLSelectElement>(null);
+  const clientCityRef = useRef<HTMLInputElement>(null);
+  const clientAddressRef = useRef<HTMLInputElement>(null);
   const brandRef = useRef<HTMLInputElement>(null);
   const modelRef = useRef<HTMLInputElement>(null);
   const modelDatalistRef = useRef<HTMLDataListElement>(null);
@@ -239,11 +242,42 @@ export function NuevaCotizacionForm({
       setVehicle1Locked(true);
     },
   });
+  // Ciudad/dirección del cliente, bloqueadas al confirmarse por Equisuiza —
+  // mismo criterio que Marca/Modelo del vehículo. Estado civil/Género en
+  // cambio son solo SUGERENCIA (como ya hace useGenderSuggestion con el
+  // nombre): se ofrecen sin pisar un valor que el agente ya eligió, y sin
+  // bloquear el campo después.
+  const [clientLocationLocked, setClientLocationLocked] = useState(
+    Boolean(editQuote?.client.city || editQuote?.client.address),
+  );
+  const [maritalStatusSuggestedByEquisuiza, setMaritalStatusSuggestedByEquisuiza] = useState(false);
+  const [genderSuggestedByEquisuiza, setGenderSuggestedByEquisuiza] = useState(false);
   const equisuizaClientLookup = useEquisuizaClientLookup({
     enabled: showClientLocationFields,
     documentTypeRef,
-    onFound: setEquisuizaCodEstadoCivil,
+    onFound: (info) => {
+      setEquisuizaCodEstadoCivil(info.codEstadoCivil);
+      if (info.city || info.address) {
+        if (clientCityRef.current && info.city) clientCityRef.current.value = info.city;
+        if (clientAddressRef.current && info.address) clientAddressRef.current.value = info.address;
+        setClientLocationLocked(true);
+      }
+      if (info.maritalStatus && maritalStatusRef.current && maritalStatusRef.current.value === "") {
+        maritalStatusRef.current.value = info.maritalStatus;
+        setMaritalStatusSuggestedByEquisuiza(true);
+      }
+      if (info.gender && genderRef.current && genderRef.current.value === "") {
+        genderRef.current.value = info.gender;
+        setGenderSuggestedByEquisuiza(true);
+      }
+    },
   });
+
+  function correctClientLocation() {
+    setClientLocationLocked(false);
+    if (clientCityRef.current) clientCityRef.current.value = "";
+    if (clientAddressRef.current) clientAddressRef.current.value = "";
+  }
 
   function correctVehicle1() {
     setVehicle1Locked(false);
@@ -562,6 +596,7 @@ export function NuevaCotizacionForm({
           <label className="flex flex-col gap-1 text-sm">
             Estado civil
             <select
+              ref={maritalStatusRef}
               name="maritalStatus"
               defaultValue={editQuote?.client.maritalStatus ?? ""}
               className="rounded-lg border border-border bg-surface px-3 py-2"
@@ -573,6 +608,9 @@ export function NuevaCotizacionForm({
               <option value="UNION_DE_HECHO">Unión de hecho</option>
               <option value="VIUDO">Viudo</option>
             </select>
+            {maritalStatusSuggestedByEquisuiza && (
+              <p className="text-xs text-muted">Sugerido por Equisuiza — puedes cambiarlo</p>
+            )}
           </label>
         )}
 
@@ -590,9 +628,8 @@ export function NuevaCotizacionForm({
               <option value="FEMENINO">Femenino</option>
               <option value="MASCULINO">Masculino</option>
             </select>
-            {genderSuggestion.suggested && (
-              <p className="text-xs text-muted">Sugerido según el nombre — puedes cambiarlo</p>
-            )}
+            {genderSuggestion.suggested && <p className="text-xs text-muted">Sugerido según el nombre — puedes cambiarlo</p>}
+            {genderSuggestedByEquisuiza && <p className="text-xs text-muted">Sugerido por Equisuiza — puedes cambiarlo</p>}
           </label>
         )}
 
@@ -611,21 +648,30 @@ export function NuevaCotizacionForm({
             <label className="flex flex-col gap-1 text-sm">
               Ciudad del cliente
               <input
+                ref={clientCityRef}
                 name="city"
+                readOnly={clientLocationLocked}
                 defaultValue={editQuote?.client.city ?? ""}
                 placeholder="Lo exige Equisuiza"
-                className="rounded-lg border border-border bg-surface px-3 py-2"
+                className={`rounded-lg border border-border px-3 py-2 ${clientLocationLocked ? "bg-background text-muted" : "bg-surface"}`}
               />
             </label>
 
             <label className="flex flex-col gap-1 text-sm">
               Dirección del cliente
               <input
+                ref={clientAddressRef}
                 name="address"
+                readOnly={clientLocationLocked}
                 defaultValue={editQuote?.client.address ?? ""}
                 placeholder="Lo exige Equisuiza"
-                className="rounded-lg border border-border bg-surface px-3 py-2"
+                className={`rounded-lg border border-border px-3 py-2 ${clientLocationLocked ? "bg-background text-muted" : "bg-surface"}`}
               />
+              {clientLocationLocked && (
+                <button type="button" onClick={correctClientLocation} className="self-start text-xs text-link underline">
+                  Confirmados por Equisuiza — Corregir
+                </button>
+              )}
             </label>
           </>
         )}
