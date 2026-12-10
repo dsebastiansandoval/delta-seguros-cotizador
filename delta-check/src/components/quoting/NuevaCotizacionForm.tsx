@@ -8,6 +8,7 @@ import { usePlateLookup } from "@/components/shared/usePlateLookup";
 import { useEquisuizaVehicleLookup } from "@/components/shared/useEquisuizaVehicleLookup";
 import { useAigVehicleLookup } from "@/components/shared/useAigVehicleLookup";
 import { useEquisuizaClientLookup } from "@/components/shared/useEquisuizaClientLookup";
+import { useForcedDefaultValue } from "@/components/shared/useForcedDefaultValue";
 import { PatioTuercaReferenceLink } from "@/components/shared/PatioTuercaReferenceLink";
 import { RenewalLookupButton } from "@/components/shared/RenewalLookupButton";
 import { VehicleColorPicker } from "@/components/shared/VehicleColorPicker";
@@ -249,9 +250,21 @@ export function NuevaCotizacionForm({
   // Género en cambio son solo SUGERENCIA (como ya hace useGenderSuggestion
   // con el nombre): se ofrecen sin pisar un valor que el agente ya eligió,
   // y sin bloquear el campo después.
+  //
+  // Los 6 van por useForcedDefaultValue, no por ref+.value= a secas:
+  // probando en vivo, un re-render tardío del padre (ej. el lookup pago de
+  // fecha de nacimiento de EcuadorAPI, que puede resolver bastante después)
+  // puede hacer que React reaplique el defaultValue original de estos
+  // campos y borre lo que Equisuiza ya había puesto.
   const [equisuizaClientInfoLocked, setEquisuizaClientInfoLocked] = useState(
     Boolean(editQuote?.client.city || editQuote?.client.address),
   );
+  const firstNameField = useForcedDefaultValue(editQuote?.client.firstName ?? "");
+  const lastNameField = useForcedDefaultValue(editQuote?.client.lastName ?? "");
+  const clientCityField = useForcedDefaultValue(editQuote?.client.city ?? "");
+  const clientAddressField = useForcedDefaultValue(editQuote?.client.address ?? "");
+  const maritalStatusField = useForcedDefaultValue(editQuote?.client.maritalStatus ?? "");
+  const genderField = useForcedDefaultValue(editQuote?.client.gender ?? "");
   const [maritalStatusSuggestedByEquisuiza, setMaritalStatusSuggestedByEquisuiza] = useState(false);
   const [genderSuggestedByEquisuiza, setGenderSuggestedByEquisuiza] = useState(false);
   const equisuizaClientLookup = useEquisuizaClientLookup({
@@ -260,19 +273,19 @@ export function NuevaCotizacionForm({
     onFound: (info) => {
       setEquisuizaCodEstadoCivil(info.codEstadoCivil);
       if (info.firstName || info.lastName || info.birthDate || info.city || info.address) {
-        if (firstNameRef.current && info.firstName) firstNameRef.current.value = info.firstName;
-        if (lastNameRef.current && info.lastName) lastNameRef.current.value = info.lastName;
+        if (info.firstName) firstNameField.setValue(info.firstName);
+        if (info.lastName) lastNameField.setValue(info.lastName);
         if (info.birthDate) setBirthDate(info.birthDate);
-        if (clientCityRef.current && info.city) clientCityRef.current.value = info.city;
-        if (clientAddressRef.current && info.address) clientAddressRef.current.value = info.address;
+        if (info.city) clientCityField.setValue(info.city);
+        if (info.address) clientAddressField.setValue(info.address);
         setEquisuizaClientInfoLocked(true);
       }
-      if (info.maritalStatus && maritalStatusRef.current && maritalStatusRef.current.value === "") {
-        maritalStatusRef.current.value = info.maritalStatus;
+      if (info.maritalStatus && maritalStatusRef.current?.value === "") {
+        maritalStatusField.setValue(info.maritalStatus);
         setMaritalStatusSuggestedByEquisuiza(true);
       }
-      if (info.gender && genderRef.current && genderRef.current.value === "") {
-        genderRef.current.value = info.gender;
+      if (info.gender && genderRef.current?.value === "") {
+        genderField.setValue(info.gender);
         setGenderSuggestedByEquisuiza(true);
       }
     },
@@ -280,11 +293,11 @@ export function NuevaCotizacionForm({
 
   function correctEquisuizaClientInfo() {
     setEquisuizaClientInfoLocked(false);
-    if (firstNameRef.current) firstNameRef.current.value = "";
-    if (lastNameRef.current) lastNameRef.current.value = "";
+    firstNameField.setValue("");
+    lastNameField.setValue("");
     setBirthDate("");
-    if (clientCityRef.current) clientCityRef.current.value = "";
-    if (clientAddressRef.current) clientAddressRef.current.value = "";
+    clientCityField.setValue("");
+    clientAddressField.setValue("");
   }
 
   function correctVehicle1() {
@@ -538,10 +551,11 @@ export function NuevaCotizacionForm({
             <label className="flex flex-col gap-1 text-sm">
               Nombres
               <input
+                key={firstNameField.key}
                 ref={firstNameRef}
                 name="firstName"
                 readOnly={equisuizaClientInfoLocked}
-                defaultValue={editQuote?.client.firstName ?? ""}
+                defaultValue={firstNameField.defaultValue}
                 onBlur={(e) => genderSuggestion.onFirstNameBlur(e.target.value)}
                 className={`rounded-lg border border-border px-3 py-2 ${equisuizaClientInfoLocked ? "bg-background text-muted" : "bg-surface"}`}
               />
@@ -550,10 +564,11 @@ export function NuevaCotizacionForm({
             <label className="flex flex-col gap-1 text-sm">
               Apellidos
               <input
+                key={lastNameField.key}
                 ref={lastNameRef}
                 name="lastName"
                 readOnly={equisuizaClientInfoLocked}
-                defaultValue={editQuote?.client.lastName ?? ""}
+                defaultValue={lastNameField.defaultValue}
                 className={`rounded-lg border border-border px-3 py-2 ${equisuizaClientInfoLocked ? "bg-background text-muted" : "bg-surface"}`}
               />
             </label>
@@ -607,9 +622,10 @@ export function NuevaCotizacionForm({
           <label className="flex flex-col gap-1 text-sm">
             Estado civil
             <select
+              key={maritalStatusField.key}
               ref={maritalStatusRef}
               name="maritalStatus"
-              defaultValue={editQuote?.client.maritalStatus ?? ""}
+              defaultValue={maritalStatusField.defaultValue}
               className="rounded-lg border border-border bg-surface px-3 py-2"
             >
               <option value="">—</option>
@@ -629,9 +645,10 @@ export function NuevaCotizacionForm({
           <label className="flex flex-col gap-1 text-sm">
             Género
             <select
+              key={genderField.key}
               ref={genderRef}
               name="gender"
-              defaultValue={editQuote?.client.gender ?? ""}
+              defaultValue={genderField.defaultValue}
               onChange={genderSuggestion.onGenderChange}
               className="rounded-lg border border-border bg-surface px-3 py-2"
             >
@@ -659,10 +676,11 @@ export function NuevaCotizacionForm({
             <label className="flex flex-col gap-1 text-sm">
               Ciudad del cliente
               <input
+                key={clientCityField.key}
                 ref={clientCityRef}
                 name="city"
                 readOnly={equisuizaClientInfoLocked}
-                defaultValue={editQuote?.client.city ?? ""}
+                defaultValue={clientCityField.defaultValue}
                 placeholder="Lo exige Equisuiza"
                 className={`rounded-lg border border-border px-3 py-2 ${equisuizaClientInfoLocked ? "bg-background text-muted" : "bg-surface"}`}
               />
@@ -671,10 +689,11 @@ export function NuevaCotizacionForm({
             <label className="flex flex-col gap-1 text-sm">
               Dirección del cliente
               <input
+                key={clientAddressField.key}
                 ref={clientAddressRef}
                 name="address"
                 readOnly={equisuizaClientInfoLocked}
-                defaultValue={editQuote?.client.address ?? ""}
+                defaultValue={clientAddressField.defaultValue}
                 placeholder="Lo exige Equisuiza"
                 className={`rounded-lg border border-border px-3 py-2 ${equisuizaClientInfoLocked ? "bg-background text-muted" : "bg-surface"}`}
               />
