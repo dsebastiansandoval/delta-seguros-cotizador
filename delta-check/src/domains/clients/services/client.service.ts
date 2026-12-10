@@ -82,6 +82,7 @@ export const clientService = {
       | "phone"
       | "city"
       | "address"
+      | "equisuizaCodEstadoCivil"
       | "executive"
       | "vendor"
     > & { vehicles: VehicleRiskInput[] },
@@ -101,6 +102,7 @@ export const clientService = {
       phone: input.phone,
       city: input.city,
       address: input.address,
+      equisuizaCodEstadoCivil: input.equisuizaCodEstadoCivil,
       executive: input.executive,
       vendor: input.vendor,
       assignedAgentId: agentId,
@@ -124,6 +126,12 @@ export const clientService = {
         hasTracker: v.hasTracker,
         city: v.city,
         province: v.province,
+        equisuizaCodMarca: v.equisuizaCodMarca,
+        equisuizaCodModeloBase: v.equisuizaCodModeloBase,
+        aigMarCodigoCore: v.aigMarCodigoCore,
+        aigModCodigoCore: v.aigModCodigoCore,
+        aigCodTipoVehiculo: v.aigCodTipoVehiculo,
+        aigClase: v.aigClase,
       });
       vehicles.push(vehicle);
     }
@@ -158,6 +166,7 @@ export const clientService = {
       | "phone"
       | "city"
       | "address"
+      | "equisuizaCodEstadoCivil"
       | "executive"
       | "vendor"
     > & { assignedAgentId: string; vehicles: Array<VehicleRiskInput & { vehicleId: string | null }> },
@@ -177,6 +186,7 @@ export const clientService = {
       phone: input.phone,
       city: input.city,
       address: input.address,
+      equisuizaCodEstadoCivil: input.equisuizaCodEstadoCivil,
       executive: input.executive,
       vendor: input.vendor,
       assignedAgentId: input.assignedAgentId,
@@ -205,6 +215,12 @@ export const clientService = {
           hasTracker: v.hasTracker,
           city: v.city,
           province: v.province,
+          equisuizaCodMarca: v.equisuizaCodMarca,
+          equisuizaCodModeloBase: v.equisuizaCodModeloBase,
+          aigMarCodigoCore: v.aigMarCodigoCore,
+          aigModCodigoCore: v.aigModCodigoCore,
+          aigCodTipoVehiculo: v.aigCodTipoVehiculo,
+          aigClase: v.aigClase,
         });
         vehicleIds.push(v.vehicleId);
       } else {
@@ -224,6 +240,12 @@ export const clientService = {
           hasTracker: v.hasTracker,
           city: v.city,
           province: v.province,
+          equisuizaCodMarca: v.equisuizaCodMarca,
+          equisuizaCodModeloBase: v.equisuizaCodModeloBase,
+          aigMarCodigoCore: v.aigMarCodigoCore,
+          aigModCodigoCore: v.aigModCodigoCore,
+          aigCodTipoVehiculo: v.aigCodTipoVehiculo,
+          aigClase: v.aigClase,
         });
         vehicleIds.push(vehicle.id);
       }

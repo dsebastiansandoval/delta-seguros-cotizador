@@ -258,6 +258,7 @@ export async function getAutoQuoteForEdit(quoteId: string) {
         gender: data.client.gender,
         city: data.client.city,
         address: data.client.address,
+        equisuizaCodEstadoCivil: data.client.equisuizaCodEstadoCivil,
         vendor: data.client.vendor,
       },
       modality: data.quote.modality,
@@ -283,6 +284,12 @@ export async function getAutoQuoteForEdit(quoteId: string) {
           hasTracker: r.vehicle!.hasTracker,
           city: r.vehicle!.city,
           province: r.vehicle!.province,
+          equisuizaCodMarca: r.vehicle!.equisuizaCodMarca,
+          equisuizaCodModeloBase: r.vehicle!.equisuizaCodModeloBase,
+          aigMarCodigoCore: r.vehicle!.aigMarCodigoCore,
+          aigModCodigoCore: r.vehicle!.aigModCodigoCore,
+          aigCodTipoVehiculo: r.vehicle!.aigCodTipoVehiculo,
+          aigClase: r.vehicle!.aigClase,
         })),
     };
   });
@@ -362,6 +369,7 @@ export async function updateAutoQuote(
         phone: input.phone,
         city: input.city,
         address: input.address,
+        equisuizaCodEstadoCivil: input.equisuizaCodEstadoCivil,
         executive: input.executive,
         vendor: input.vendor,
         assignedAgentId: quote.agentId,

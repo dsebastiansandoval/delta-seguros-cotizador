@@ -45,7 +45,7 @@ export class AigQuoteAdapter {
     if (!tokenResult.ok) return { status: "ERROR", step: "token", message: tokenResult.message };
     const { token } = tokenResult;
 
-    const vehicleMatch = await resolveAigVehicleCatalog(token, input.vehicle.brand, input.vehicle.model);
+    const vehicleMatch = input.vehicle.cachedCatalogMatch ?? (await resolveAigVehicleCatalog(token, input.vehicle.brand, input.vehicle.model));
     if (!vehicleMatch) {
       return {
         status: "ERROR",

@@ -9,8 +9,17 @@ import { EcuadorApiBirthDateLookupAdapter } from "@/domains/lookup/gateways/ecua
 import type { DocumentLookupResult } from "@/domains/lookup/gateways/cedula-lookup.gateway";
 import type { VehiclePlateLookupResult } from "@/domains/lookup/gateways/vehicle-plate-lookup.gateway";
 import type { BirthDateLookupResult } from "@/domains/lookup/gateways/birthdate-lookup.gateway";
+import {
+  lookupEquisuizaClientEstadoCivil,
+  lookupEquisuizaVehicleCatalog,
+  type EquisuizaLookupResult,
+} from "@/domains/quoting/gateways/equisuiza/equisuiza-quote.adapter";
+import { generateAigToken } from "@/domains/quoting/gateways/aig/aig-http";
+import { resolveAigVehicleCatalog } from "@/domains/quoting/gateways/aig/aig-catalog-client";
+import type { AigVehicleCatalogMatch } from "@/domains/quoting/gateways/aig/aig.types";
 import { audit } from "@/domains/shared/audit";
 import { rateLimit } from "@/lib/rate-limit";
+import { env } from "@/lib/env";
 
 const documentGateway = new SriCedulaLookupAdapter();
 const documentFallbackGateway = new WebServicesEcCedulaLookupAdapter();
@@ -112,6 +121,102 @@ export async function lookupVehicleByPlate(plate: string): Promise<VehiclePlateL
         action: "vehicle.plate_lookup",
         entityType: "external:ecuadorapi",
         metadata: { plate },
+      }),
+    );
+  }
+
+  return result;
+}
+
+/**
+ * Prellenado de catálogo marca/modelo de Equisuiza por placa — dispara al
+ * perder foco "Placa" en "Nueva cotización"/"Editar cotización" SOLO
+ * cuando SESA está entre las aseguradoras marcadas (ver
+ * useEquisuizaVehicleLookup.ts). Nunca toca listas negras/antifraude —
+ * ver equisuiza-quote.adapter.ts, es la misma consulta informativa que ya
+ * usa "Obtener planes Equisuiza", suelta para poder llamarla antes de que
+ * exista la cotización.
+ */
+export async function lookupEquisuizaVehicleByPlate(
+  plate: string,
+): Promise<EquisuizaLookupResult<{ marca: string; modelo: string; codMarca: string; codModeloBase: string }>> {
+  const session = await requirePermission("quote:create");
+  await rateLimit(`lookup:${session.userId}`, { limit: 20, window: "1 m" });
+
+  const result = await lookupEquisuizaVehicleCatalog(plate);
+
+  if (result.status === "FOUND") {
+    await withOrganization(session.organizationId, (tx) =>
+      audit(tx, {
+        organizationId: session.organizationId,
+        userId: session.userId,
+        action: "vehicle.equisuiza_catalog_lookup",
+        entityType: "external:equisuiza",
+        metadata: { plate },
+      }),
+    );
+  }
+
+  return result;
+}
+
+/**
+ * Homologación de marca+modelo contra el catálogo real de AIG — dispara al
+ * perder foco Marca/Modelo SOLO cuando AIG está marcada (ver
+ * useAigVehicleLookup.ts). Misma llamada que usa internamente
+ * `AigQuoteAdapter`, suelta para poder llamarla antes de que exista la
+ * cotización.
+ */
+export async function lookupAigVehicleCatalog(
+  brand: string,
+  model: string,
+): Promise<{ status: "NOT_CONFIGURED" | "NOT_FOUND" } | { status: "ERROR"; message: string } | ({ status: "FOUND" } & AigVehicleCatalogMatch)> {
+  const session = await requirePermission("quote:create");
+  await rateLimit(`lookup:${session.userId}`, { limit: 20, window: "1 m" });
+
+  if (!env.AIG_CORREO_USUARIO) return { status: "NOT_CONFIGURED" };
+
+  const tokenResult = await generateAigToken();
+  if (!tokenResult.ok) return { status: "ERROR", message: tokenResult.message };
+
+  const match = await resolveAigVehicleCatalog(tokenResult.token, brand, model);
+  if (!match) return { status: "NOT_FOUND" };
+
+  await withOrganization(session.organizationId, (tx) =>
+    audit(tx, {
+      organizationId: session.organizationId,
+      userId: session.userId,
+      action: "vehicle.aig_catalog_lookup",
+      entityType: "external:aig",
+      metadata: { brand, model },
+    }),
+  );
+
+  return { status: "FOUND", ...match };
+}
+
+/**
+ * Estado civil que Equisuiza ya tiene resuelto para este cliente — dispara
+ * al perder foco "Documento" SOLO cuando SESA está marcada (ver
+ * useEquisuizaClientLookup.ts). Es PII de un tercero, mismo permiso que
+ * `lookupPersonByDocument`.
+ */
+export async function lookupEquisuizaClientByDocument(
+  documentNumber: string,
+): Promise<EquisuizaLookupResult<{ codEstadoCivil: number }>> {
+  const session = await requirePermission("client:read_pii");
+  await rateLimit(`lookup:${session.userId}`, { limit: 20, window: "1 m" });
+
+  const result = await lookupEquisuizaClientEstadoCivil(documentNumber);
+
+  if (result.status === "FOUND") {
+    await withOrganization(session.organizationId, (tx) =>
+      audit(tx, {
+        organizationId: session.organizationId,
+        userId: session.userId,
+        action: "client.equisuiza_lookup",
+        entityType: "external:equisuiza",
+        metadata: { documentNumber },
       }),
     );
   }

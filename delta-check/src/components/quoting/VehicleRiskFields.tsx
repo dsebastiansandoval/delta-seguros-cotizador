@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { PatioTuercaReferenceLink } from "@/components/shared/PatioTuercaReferenceLink";
 import { usePlateLookup } from "@/components/shared/usePlateLookup";
+import { useEquisuizaVehicleLookup } from "@/components/shared/useEquisuizaVehicleLookup";
+import { useAigVehicleLookup } from "@/components/shared/useAigVehicleLookup";
 import { VehicleColorPicker } from "@/components/shared/VehicleColorPicker";
 import { ECUADOR_PROVINCES } from "@/domains/lookup/cedula.validator";
 import { VEHICLE_TYPE_OPTIONS } from "@/domains/catalog/vehicle-types";
@@ -23,12 +25,18 @@ export function VehicleRiskFields({
   modelsByBrand,
   initialValue,
   showFuelType = true,
+  showEquisuizaLookup = false,
+  showAigLookup = false,
 }: {
   suffix: string;
   brands: string[];
   modelsByBrand: Record<string, string[]>;
   /** Solo se muestra si AIG participa en la cotización (lo exige para cotizar por API) — ver NuevaCotizacionForm. */
   showFuelType?: boolean;
+  /** SESA participa — habilita el prellenado de catálogo por placa (ver useEquisuizaVehicleLookup.ts). */
+  showEquisuizaLookup?: boolean;
+  /** AIG participa — habilita la homologación de marca/modelo (ver useAigVehicleLookup.ts). */
+  showAigLookup?: boolean;
   /** Precarga al editar una cotización ya creada — ver NuevaCotizacionForm. */
   initialValue?: {
     plate: string;
@@ -43,6 +51,12 @@ export function VehicleRiskFields({
     hasTracker: boolean;
     city: string | null;
     province: string | null;
+    equisuizaCodMarca: string | null;
+    equisuizaCodModeloBase: string | null;
+    aigMarCodigoCore: number | null;
+    aigModCodigoCore: number | null;
+    aigCodTipoVehiculo: number | null;
+    aigClase: string | null;
   };
 }) {
   const brandRef = useRef<HTMLInputElement>(null);
@@ -54,7 +68,66 @@ export function VehicleRiskFields({
   const modelDatalistRef = useRef<HTMLDataListElement>(null);
   const modelListId = `model-suggestions-${suffix}`;
   const brandListId = `brand-suggestions-${suffix}`;
-  const plateLookup = usePlateLookup({ brandRef, modelRef, yearRef, colorRef, bodyTypeRef, provinceRef });
+  const plateLookup = usePlateLookup({
+    brandRef,
+    modelRef,
+    yearRef,
+    colorRef,
+    bodyTypeRef,
+    provinceRef,
+    onFound: () => aigVehicleLookup.onBlur(),
+  });
+
+  // Catálogo de Equisuiza/AIG — mismo patrón que Riesgo 1 en
+  // NuevaCotizacionForm.tsx. Van como estado controlado, no ref+
+  // defaultValue: React restaura el valor de un <input type="hidden"> no
+  // controlado en el siguiente render (ver nota en
+  // useEquisuizaVehicleLookup.ts).
+  const [vehicleLocked, setVehicleLocked] = useState(
+    Boolean(initialValue?.equisuizaCodMarca || initialValue?.aigMarCodigoCore),
+  );
+  const [equisuizaCodMarca, setEquisuizaCodMarca] = useState(initialValue?.equisuizaCodMarca ?? "");
+  const [equisuizaCodModeloBase, setEquisuizaCodModeloBase] = useState(initialValue?.equisuizaCodModeloBase ?? "");
+  const [aigMarCodigoCore, setAigMarCodigoCore] = useState(initialValue?.aigMarCodigoCore ?? "");
+  const [aigModCodigoCore, setAigModCodigoCore] = useState(initialValue?.aigModCodigoCore ?? "");
+  const [aigCodTipoVehiculo, setAigCodTipoVehiculo] = useState(initialValue?.aigCodTipoVehiculo ?? "");
+  const [aigClase, setAigClase] = useState(initialValue?.aigClase ?? "");
+
+  const equisuizaVehicleLookup = useEquisuizaVehicleLookup({
+    enabled: showEquisuizaLookup,
+    brandRef,
+    modelRef,
+    onResolved: (codes) => {
+      setEquisuizaCodMarca(codes.codMarca);
+      setEquisuizaCodModeloBase(codes.codModeloBase);
+      setVehicleLocked(true);
+      aigVehicleLookup.onBlur();
+    },
+  });
+  const aigVehicleLookup = useAigVehicleLookup({
+    enabled: showAigLookup,
+    brandRef,
+    modelRef,
+    onResolved: (match) => {
+      setAigMarCodigoCore(match.marCodigoCore);
+      setAigModCodigoCore(match.modCodigoCore);
+      setAigCodTipoVehiculo(match.modCodTipoVehiculo);
+      setAigClase(match.clase);
+      setVehicleLocked(true);
+    },
+  });
+
+  function correctVehicle() {
+    setVehicleLocked(false);
+    equisuizaVehicleLookup.reset();
+    aigVehicleLookup.reset();
+    setEquisuizaCodMarca("");
+    setEquisuizaCodModeloBase("");
+    setAigMarCodigoCore("");
+    setAigModCodigoCore("");
+    setAigCodTipoVehiculo("");
+    setAigClase("");
+  }
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -64,13 +137,21 @@ export function VehicleRiskFields({
           name={`plate${suffix}`}
           defaultValue={initialValue?.plate ?? ""}
           placeholder="PBX-1234"
-          onBlur={plateLookup.onBlur}
+          onBlur={(e) => {
+            plateLookup.onBlur(e);
+            equisuizaVehicleLookup.onBlur(e);
+          }}
           className="rounded-lg border border-border bg-background px-3 py-2"
         />
         {plateLookup.pending && <p className="text-xs text-muted">Buscando…</p>}
         {plateLookup.message && (
           <p className={`text-xs ${plateLookup.message.kind === "ok" ? "text-green-700" : "text-amber-700"}`}>
             {plateLookup.message.text}
+          </p>
+        )}
+        {equisuizaVehicleLookup.message && (
+          <p className={`text-xs ${equisuizaVehicleLookup.message.kind === "ok" ? "text-green-700" : "text-amber-700"}`}>
+            {equisuizaVehicleLookup.message.text}
           </p>
         )}
       </label>
@@ -81,6 +162,7 @@ export function VehicleRiskFields({
           ref={brandRef}
           name={`brand${suffix}`}
           list={brandListId}
+          readOnly={vehicleLocked}
           defaultValue={initialValue?.brand ?? ""}
           placeholder="Escribe o elige de la lista"
           autoComplete="off"
@@ -95,6 +177,7 @@ export function VehicleRiskFields({
               );
             }
           }}
+          onBlur={aigVehicleLookup.onBlur}
           className="rounded-lg border border-border bg-background px-3 py-2"
         />
         <datalist id={brandListId}>
@@ -110,11 +193,29 @@ export function VehicleRiskFields({
           ref={modelRef}
           name={`model${suffix}`}
           list={modelListId}
+          readOnly={vehicleLocked}
           defaultValue={initialValue?.model ?? ""}
           placeholder="Escribe o elige de la lista al seleccionar marca"
+          onBlur={aigVehicleLookup.onBlur}
           className="rounded-lg border border-border bg-background px-3 py-2"
         />
         <datalist ref={modelDatalistRef} id={modelListId} />
+        {vehicleLocked && (
+          <button type="button" onClick={correctVehicle} className="self-start text-xs text-link underline">
+            Marca/Modelo confirmados por API — Corregir
+          </button>
+        )}
+        {aigVehicleLookup.message && (
+          <p className={`text-xs ${aigVehicleLookup.message.kind === "ok" ? "text-green-700" : "text-amber-700"}`}>
+            {aigVehicleLookup.message.text}
+          </p>
+        )}
+        <input type="hidden" name={`equisuizaCodMarca${suffix}`} value={equisuizaCodMarca} readOnly />
+        <input type="hidden" name={`equisuizaCodModeloBase${suffix}`} value={equisuizaCodModeloBase} readOnly />
+        <input type="hidden" name={`aigMarCodigoCore${suffix}`} value={aigMarCodigoCore} readOnly />
+        <input type="hidden" name={`aigModCodigoCore${suffix}`} value={aigModCodigoCore} readOnly />
+        <input type="hidden" name={`aigCodTipoVehiculo${suffix}`} value={aigCodTipoVehiculo} readOnly />
+        <input type="hidden" name={`aigClase${suffix}`} value={aigClase} readOnly />
       </label>
 
       <label className="flex flex-col gap-1 text-sm">

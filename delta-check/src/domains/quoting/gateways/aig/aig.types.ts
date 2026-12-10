@@ -39,6 +39,13 @@ export type AigQuoteRequest = {
     fuelType: FuelType | null;
     color: string | null;
     province: string | null; // nombre tal como lo guarda vehicles.province
+    /**
+     * Homologación marca+modelo ya resuelta contra el catálogo de AIG (ver
+     * useAigVehicleLookup.ts y vehicles.aigMarCodigoCore/etc). Si viene, el
+     * adaptador se salta `resolveAigVehicleCatalog`; si no, la resuelve él
+     * mismo (mismo resultado final, solo 2 llamadas HTTP más).
+     */
+    cachedCatalogMatch?: AigVehicleCatalogMatch | null;
   };
   insuredValueCents: number;
   extrasValueCents: number;

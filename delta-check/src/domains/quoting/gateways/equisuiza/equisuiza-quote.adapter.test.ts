@@ -121,6 +121,20 @@ describe("EquisuizaQuoteAdapter", () => {
     expect(fetchMock).toHaveBeenCalledTimes(7);
   });
 
+  it("con catálogo y estado civil ya cacheados, se salta 'Información Cliente' e 'Información de Vehículo' (5 llamadas, no 7)", async () => {
+    queue(BLACKLIST_CLEAR, ACTIVE_POLICY_OK, RISK_VERDE, RATE_OK, FINAL_PREMIUM_OK);
+    const result = await new EquisuizaQuoteAdapter().quote(
+      baseRequest({
+        client: { ...baseRequest().client, cachedCodEstadoCivil: 2 },
+        vehicle: { ...baseRequest().vehicle, cachedCatalogCodes: { codMarca: "377", codModeloBase: "892" } },
+      }),
+    );
+    expect(result).toMatchObject({ status: "QUOTED" });
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    const rateCallBody = JSON.parse((fetchMock.mock.calls[3][1] as RequestInit).body as string);
+    expect(rateCallBody).toMatchObject({ CodMarca: "377", CodModeloBase: "892", CodEstadoCivil: 2 });
+  });
+
   it("usa el estado civil que Equisuiza resuelve para ese cliente, no un valor fijo", async () => {
     queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, VEHICLE_INFO_OK, RISK_VERDE, RATE_OK, FINAL_PREMIUM_OK);
     await new EquisuizaQuoteAdapter().quote(baseRequest());

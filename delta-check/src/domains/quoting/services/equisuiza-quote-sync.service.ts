@@ -32,6 +32,8 @@ type RiskRow = {
   vehicleType: EquisuizaQuoteRequest["vehicle"]["vehicleType"] | null;
   chassis: string | null;
   commercialValueCents: number;
+  equisuizaCodMarca: string | null;
+  equisuizaCodModeloBase: string | null;
 };
 
 function resultMessage(result: EquisuizaQuoteResult): string | undefined {
@@ -86,6 +88,8 @@ export const equisuizaQuoteSyncService = {
         vehicleType: vehicles.vehicleType,
         chassis: vehicles.chassis,
         commercialValueCents: vehicles.commercialValueCents,
+        equisuizaCodMarca: vehicles.equisuizaCodMarca,
+        equisuizaCodModeloBase: vehicles.equisuizaCodModeloBase,
       })
       .from(quoteRisks)
       .innerJoin(vehicles, eq(vehicles.id, quoteRisks.vehicleId))
@@ -142,6 +146,7 @@ export const equisuizaQuoteSyncService = {
             phone: client.phone,
             city: client.city,
             address: client.address,
+            cachedCodEstadoCivil: client.equisuizaCodEstadoCivil,
           },
           vehicle: {
             plate: risk.plate,
@@ -150,6 +155,10 @@ export const equisuizaQuoteSyncService = {
             year: risk.year,
             vehicleType: risk.vehicleType,
             chassis: risk.chassis,
+            cachedCatalogCodes:
+              risk.equisuizaCodMarca && risk.equisuizaCodModeloBase
+                ? { codMarca: risk.equisuizaCodMarca, codModeloBase: risk.equisuizaCodModeloBase }
+                : null,
           },
           commercialValueCents: risk.commercialValueCents,
           insuredValueCents: risk.insuredValueCents ?? 0,

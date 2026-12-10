@@ -209,13 +209,15 @@ export class EquisuizaQuoteAdapter {
 
     const raw: EquisuizaRawTrace = {};
 
-    const clientInfo = await callEquisuiza("/api/v1.1/gestioncliente/mantenimiento/cliente/consultarInformacion", {
-      method: "POST",
-      body: buildClientInfoRequest(input),
-    });
-    raw.clientInfo = clientInfo.ok ? clientInfo.data : { error: clientInfo.message };
-    const clientEstadoCivilCode = clientInfo.ok ? parseClientEstadoCivilCode(clientInfo.data) : null;
-    const codEstadoCivil = clientEstadoCivilCode ?? DEFAULT_COD_ESTADO_CIVIL;
+    let codEstadoCivil = input.client.cachedCodEstadoCivil;
+    if (codEstadoCivil == null) {
+      const clientInfo = await callEquisuiza("/api/v1.1/gestioncliente/mantenimiento/cliente/consultarInformacion", {
+        method: "POST",
+        body: buildClientInfoRequest(input.client.documentNumber),
+      });
+      raw.clientInfo = clientInfo.ok ? clientInfo.data : { error: clientInfo.message };
+      codEstadoCivil = (clientInfo.ok ? parseClientEstadoCivilCode(clientInfo.data) : null) ?? DEFAULT_COD_ESTADO_CIVIL;
+    }
 
     const blacklist = await callEquisuiza("/api/v1.1/gestioncliente/mantenimiento/gci/cliente-lista-negra-avanzado", {
       method: "POST",
@@ -236,20 +238,23 @@ export class EquisuizaQuoteAdapter {
     });
     raw.activePolicy = activePolicy.ok ? activePolicy.data : { error: activePolicy.message };
 
-    const vehicleInfo = await callEquisuiza("/api/v1.1/gestionproductos/objetoasegurable/vehiculo/datosVehiculo", {
-      method: "GET",
-      query: buildVehicleInfoQuery(input),
-    });
-    if (!vehicleInfo.ok) return { status: "ERROR", step: "vehicleInfo", message: vehicleInfo.message, raw };
-    raw.vehicleInfo = vehicleInfo.data;
-    const catalogCodes = parseVehicleInfoResponse(vehicleInfo.data);
+    let catalogCodes = input.vehicle.cachedCatalogCodes;
     if (!catalogCodes) {
-      return {
-        status: "ERROR",
-        step: "vehicleInfo",
-        message: "Equisuiza no tiene datos de catálogo (marca/modelo) registrados para esta placa",
-        raw,
-      };
+      const vehicleInfo = await callEquisuiza("/api/v1.1/gestionproductos/objetoasegurable/vehiculo/datosVehiculo", {
+        method: "GET",
+        query: buildVehicleInfoQuery(input.vehicle.plate),
+      });
+      if (!vehicleInfo.ok) return { status: "ERROR", step: "vehicleInfo", message: vehicleInfo.message, raw };
+      raw.vehicleInfo = vehicleInfo.data;
+      catalogCodes = parseVehicleInfoResponse(vehicleInfo.data);
+      if (!catalogCodes) {
+        return {
+          status: "ERROR",
+          step: "vehicleInfo",
+          message: "Equisuiza no tiene datos de catálogo (marca/modelo) registrados para esta placa",
+          raw,
+        };
+      }
     }
 
     const risk = await callEquisuiza("/api/v1/gestionadministrativafinanciera/riesgos/friss/ObtenerScore", {
@@ -295,4 +300,51 @@ export class EquisuizaQuoteAdapter {
       raw,
     };
   }
+}
+
+export type EquisuizaLookupResult<T> =
+  | { status: "NOT_CONFIGURED" }
+  | { status: "NOT_FOUND" }
+  | { status: "ERROR"; message: string }
+  | ({ status: "FOUND" } & T);
+
+/**
+ * Prellenado de "Nueva cotización" (ver useEquisuizaVehicleLookup.ts /
+ * lookup.actions.ts) — mismo paso d) que usa `EquisuizaQuoteAdapter`, pero
+ * suelto para poder llamarlo apenas se tiene la placa, antes de que exista
+ * una cotización. Nunca dispara nada más de la cadena (sin listas negras,
+ * sin antifraude) — solo esta consulta informativa.
+ */
+export async function lookupEquisuizaVehicleCatalog(
+  plate: string,
+): Promise<EquisuizaLookupResult<{ marca: string; modelo: string; codMarca: string; codModeloBase: string }>> {
+  if (!env.EQUISUIZA_SUBSCRIPTION_KEY) return { status: "NOT_CONFIGURED" };
+
+  const vehicleInfo = await callEquisuiza("/api/v1.1/gestionproductos/objetoasegurable/vehiculo/datosVehiculo", {
+    method: "GET",
+    query: buildVehicleInfoQuery(plate),
+  });
+  if (!vehicleInfo.ok) return { status: "ERROR", message: vehicleInfo.message };
+
+  const codes = parseVehicleInfoResponse(vehicleInfo.data);
+  const data = (vehicleInfo.data as EquisuizaVehicleInfoResponse | null)?.data;
+  if (!codes || !data) return { status: "NOT_FOUND" };
+
+  return { status: "FOUND", marca: data.marca, modelo: data.modelo, codMarca: codes.codMarca, codModeloBase: codes.codModeloBase };
+}
+
+/** Mismo criterio que lookupEquisuizaVehicleCatalog, para "a) Información Cliente" por cédula/RUC. */
+export async function lookupEquisuizaClientEstadoCivil(documentNumber: string): Promise<EquisuizaLookupResult<{ codEstadoCivil: number }>> {
+  if (!env.EQUISUIZA_SUBSCRIPTION_KEY) return { status: "NOT_CONFIGURED" };
+
+  const clientInfo = await callEquisuiza("/api/v1.1/gestioncliente/mantenimiento/cliente/consultarInformacion", {
+    method: "POST",
+    body: buildClientInfoRequest(documentNumber),
+  });
+  if (!clientInfo.ok) return { status: "ERROR", message: clientInfo.message };
+
+  const codEstadoCivil = parseClientEstadoCivilCode(clientInfo.data);
+  if (codEstadoCivil == null) return { status: "NOT_FOUND" };
+
+  return { status: "FOUND", codEstadoCivil };
 }

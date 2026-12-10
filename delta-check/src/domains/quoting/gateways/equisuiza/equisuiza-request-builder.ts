@@ -33,10 +33,11 @@ function age(birthDate: string | null, today = new Date()): number {
   return years;
 }
 
-export function buildClientInfoRequest(input: EquisuizaQuoteRequest): EquisuizaClientInfoRequest {
+/** Solo necesita el documento — recibe el primitivo directo, no el request completo, para poder reusarse desde el prellenado (lookup.actions.ts) sin armar un `EquisuizaQuoteRequest` falso. */
+export function buildClientInfoRequest(documentNumber: string): EquisuizaClientInfoRequest {
   return {
     sCodUsuario: env.EQUISUIZA_USER_CODE,
-    sValorParametro: input.client.documentNumber,
+    sValorParametro: documentNumber,
     iTipoParametro: 0,
     bConsultarEstado: false,
     bConsultarLA: false,
@@ -68,8 +69,9 @@ export function buildActivePolicyQuery(input: EquisuizaQuoteRequest): EquisuizaA
   return { placa: input.vehicle.plate, codUsuario: env.EQUISUIZA_USER_CODE };
 }
 
-export function buildVehicleInfoQuery(input: EquisuizaQuoteRequest): EquisuizaVehicleInfoQuery {
-  return { codOrigen: env.EQUISUIZA_ORIGIN_CODE, codUsuario: env.EQUISUIZA_USER_CODE, placa: input.vehicle.plate };
+/** Solo necesita la placa — mismo motivo que buildClientInfoRequest arriba. */
+export function buildVehicleInfoQuery(plate: string): EquisuizaVehicleInfoQuery {
+  return { codOrigen: env.EQUISUIZA_ORIGIN_CODE, codUsuario: env.EQUISUIZA_USER_CODE, placa: plate };
 }
 
 export function buildRiskRequest(input: EquisuizaQuoteRequest): EquisuizaRiskRequest {

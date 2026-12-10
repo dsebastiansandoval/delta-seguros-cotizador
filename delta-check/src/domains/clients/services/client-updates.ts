@@ -19,6 +19,7 @@ export function editableClientUpdates(data: Partial<NewClient>): Partial<NewClie
     "phone",
     "city",
     "address",
+    "equisuizaCodEstadoCivil",
     "vendor",
   ] as const;
   return Object.fromEntries(fields.filter((f) => data[f] != null && data[f] !== "").map((f) => [f, data[f]]));

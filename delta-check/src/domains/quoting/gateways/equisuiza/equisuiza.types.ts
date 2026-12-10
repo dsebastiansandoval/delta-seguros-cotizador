@@ -34,6 +34,14 @@ export type EquisuizaQuoteRequest = {
     phone: string | null;
     city: string | null;
     address: string | null;
+    /**
+     * `cli_cod_est_civil` ya resuelto por Equisuiza para este cliente —
+     * prellenado al armar "Nueva cotización" (ver useEquisuizaClientLookup.ts
+     * y clients.equisuizaCodEstadoCivil). Si viene, el adaptador se salta
+     * la llamada a "a) Información Cliente" por completo; si no, la hace él
+     * mismo (mismo resultado final, solo una llamada HTTP más).
+     */
+    cachedCodEstadoCivil?: number | null;
   };
   vehicle: {
     plate: string;
@@ -42,6 +50,13 @@ export type EquisuizaQuoteRequest = {
     year: number;
     vehicleType: VehicleType;
     chassis: string | null;
+    /**
+     * Catálogo marca/modelo ya resuelto por placa (ver
+     * useEquisuizaVehicleLookup.ts y vehicles.equisuizaCodMarca/Base). Si
+     * viene, el adaptador se salta "d) Información de Vehículo"; si no, la
+     * hace él mismo.
+     */
+    cachedCatalogCodes?: { codMarca: string; codModeloBase: string } | null;
   };
   /** Valor comercial del vehículo (lo que se usa para la tolerancia ±15% y el tope de extras). */
   commercialValueCents: number;

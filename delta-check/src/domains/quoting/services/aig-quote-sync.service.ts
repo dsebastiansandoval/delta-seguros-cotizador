@@ -42,6 +42,10 @@ type RiskRow = {
   fuelType: AigQuoteRequest["vehicle"]["fuelType"];
   color: string | null;
   province: string | null;
+  aigMarCodigoCore: number | null;
+  aigModCodigoCore: number | null;
+  aigCodTipoVehiculo: number | null;
+  aigClase: string | null;
 };
 
 type OptionRow = { id: string; quoteRiskId: string; kmBracket: number | null };
@@ -130,6 +134,10 @@ export const aigQuoteSyncService = {
         fuelType: vehicles.fuelType,
         color: vehicles.color,
         province: vehicles.province,
+        aigMarCodigoCore: vehicles.aigMarCodigoCore,
+        aigModCodigoCore: vehicles.aigModCodigoCore,
+        aigCodTipoVehiculo: vehicles.aigCodTipoVehiculo,
+        aigClase: vehicles.aigClase,
       })
       .from(quoteRisks)
       .innerJoin(vehicles, eq(vehicles.id, quoteRisks.vehicleId))
@@ -180,6 +188,15 @@ export const aigQuoteSyncService = {
             fuelType: risk.fuelType,
             color: risk.color,
             province: risk.province,
+            cachedCatalogMatch:
+              risk.aigMarCodigoCore != null && risk.aigModCodigoCore != null && risk.aigCodTipoVehiculo != null && risk.aigClase != null
+                ? {
+                    marCodigoCore: risk.aigMarCodigoCore,
+                    modCodigoCore: risk.aigModCodigoCore,
+                    modCodTipoVehiculo: risk.aigCodTipoVehiculo,
+                    clase: risk.aigClase,
+                  }
+                : null,
           },
           insuredValueCents: risk.insuredValueCents ?? 0,
           extrasValueCents: risk.extrasValueCents ?? 0,

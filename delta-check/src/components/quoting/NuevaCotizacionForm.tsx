@@ -5,6 +5,9 @@ import { createAutoQuote, saveAutoQuoteDraft, updateAutoQuote, type ActionResult
 import { useDocumentLookup } from "@/components/shared/useDocumentLookup";
 import { useGenderSuggestion } from "@/components/shared/useGenderSuggestion";
 import { usePlateLookup } from "@/components/shared/usePlateLookup";
+import { useEquisuizaVehicleLookup } from "@/components/shared/useEquisuizaVehicleLookup";
+import { useAigVehicleLookup } from "@/components/shared/useAigVehicleLookup";
+import { useEquisuizaClientLookup } from "@/components/shared/useEquisuizaClientLookup";
 import { PatioTuercaReferenceLink } from "@/components/shared/PatioTuercaReferenceLink";
 import { RenewalLookupButton } from "@/components/shared/RenewalLookupButton";
 import { VehicleColorPicker } from "@/components/shared/VehicleColorPicker";
@@ -39,6 +42,7 @@ export type EditAutoQuoteData = {
     gender: string | null;
     city: string | null;
     address: string | null;
+    equisuizaCodEstadoCivil: number | null;
     vendor: string | null;
   };
   modality: "ANUAL" | "POR_KM";
@@ -61,6 +65,12 @@ export type EditAutoQuoteData = {
     hasTracker: boolean;
     city: string | null;
     province: string | null;
+    equisuizaCodMarca: string | null;
+    equisuizaCodModeloBase: string | null;
+    aigMarCodigoCore: number | null;
+    aigModCodigoCore: number | null;
+    aigCodTipoVehiculo: number | null;
+    aigClase: string | null;
   }>;
 };
 
@@ -146,7 +156,18 @@ export function NuevaCotizacionForm({
     onBirthDate: (date) => setBirthDate((current) => current || date),
   });
   const genderSuggestion = useGenderSuggestion(genderRef);
-  const plateLookup = usePlateLookup({ brandRef, modelRef, yearRef, colorRef, bodyTypeRef, provinceRef: vehicleProvinceRef });
+  const plateLookup = usePlateLookup({
+    brandRef,
+    modelRef,
+    yearRef,
+    colorRef,
+    bodyTypeRef,
+    provinceRef: vehicleProvinceRef,
+    // EcuadorAPI también puede dejar Marca/Modelo listos para homologar
+    // contra AIG sin que el agente llegue a tocar esos campos — ver
+    // onFound en usePlateLookup.ts.
+    onFound: () => aigVehicleLookup1.onBlur(),
+  });
 
   // Riesgo 1 siempre existe; Riesgo 2/3/4 son bloques que el agente agrega
   // a mano — mismos radio buttons "RIESGO 1..4" del Excel (EXCEL-AUDIT.md
@@ -172,6 +193,69 @@ export function NuevaCotizacionForm({
   // siempre para no esconder un dato ya guardado.
   const sesaInsurerId = insurers.find((i) => i.code === "SESA")?.id;
   const showClientLocationFields = isEditing || (sesaInsurerId != null && selectedInsurerIds.includes(sesaInsurerId));
+
+  // Prellenado de catálogo (Riesgo 1) — reusa exactamente los mismos
+  // flags de arriba (AIG/SESA participan). Van como estado controlado, no
+  // ref+defaultValue: React restaura el valor de un <input type="hidden">
+  // no controlado en el siguiente render (ver nota en
+  // useEquisuizaVehicleLookup.ts). "Bloqueado" es local a esta pantalla: si
+  // el agente ya tenía Marca/Modelo resueltos al cargar (edita una
+  // cotización con catálogo cacheado), arranca bloqueado también —
+  // "Corregir" lo libera y limpia la caché de los dos.
+  const [vehicle1Locked, setVehicle1Locked] = useState(
+    Boolean(editQuote?.risks[0]?.equisuizaCodMarca || editQuote?.risks[0]?.aigMarCodigoCore),
+  );
+  const [equisuizaCodMarca, setEquisuizaCodMarca] = useState(editQuote?.risks[0]?.equisuizaCodMarca ?? "");
+  const [equisuizaCodModeloBase, setEquisuizaCodModeloBase] = useState(editQuote?.risks[0]?.equisuizaCodModeloBase ?? "");
+  const [aigMarCodigoCore, setAigMarCodigoCore] = useState(editQuote?.risks[0]?.aigMarCodigoCore ?? "");
+  const [aigModCodigoCore, setAigModCodigoCore] = useState(editQuote?.risks[0]?.aigModCodigoCore ?? "");
+  const [aigCodTipoVehiculo, setAigCodTipoVehiculo] = useState(editQuote?.risks[0]?.aigCodTipoVehiculo ?? "");
+  const [aigClase, setAigClase] = useState(editQuote?.risks[0]?.aigClase ?? "");
+  const [equisuizaCodEstadoCivil, setEquisuizaCodEstadoCivil] = useState(editQuote?.client.equisuizaCodEstadoCivil ?? "");
+
+  const equisuizaVehicleLookup1 = useEquisuizaVehicleLookup({
+    enabled: showClientLocationFields,
+    brandRef,
+    modelRef,
+    // Igual que onFound de EcuadorAPI arriba: esto también llena Marca/
+    // Modelo por ref, sin blur real — hay que empujar la homologación de
+    // AIG a mano.
+    onResolved: (codes) => {
+      setEquisuizaCodMarca(codes.codMarca);
+      setEquisuizaCodModeloBase(codes.codModeloBase);
+      setVehicle1Locked(true);
+      aigVehicleLookup1.onBlur();
+    },
+  });
+  const aigVehicleLookup1 = useAigVehicleLookup({
+    enabled: showFuelType,
+    brandRef,
+    modelRef,
+    onResolved: (match) => {
+      setAigMarCodigoCore(match.marCodigoCore);
+      setAigModCodigoCore(match.modCodigoCore);
+      setAigCodTipoVehiculo(match.modCodTipoVehiculo);
+      setAigClase(match.clase);
+      setVehicle1Locked(true);
+    },
+  });
+  const equisuizaClientLookup = useEquisuizaClientLookup({
+    enabled: showClientLocationFields,
+    documentTypeRef,
+    onFound: setEquisuizaCodEstadoCivil,
+  });
+
+  function correctVehicle1() {
+    setVehicle1Locked(false);
+    equisuizaVehicleLookup1.reset();
+    aigVehicleLookup1.reset();
+    setEquisuizaCodMarca("");
+    setEquisuizaCodModeloBase("");
+    setAigMarCodigoCore("");
+    setAigModCodigoCore("");
+    setAigCodTipoVehiculo("");
+    setAigClase("");
+  }
 
   // Elegir aseguradoras es su propio paso (pedido de David, nov-2026): se ve
   // solo eso, con "Siguiente" para pasar al resto del formulario — no todo
@@ -391,9 +475,13 @@ export function NuevaCotizacionForm({
             name="documentNumber"
             required
             defaultValue={editQuote?.client.documentNumber ?? ""}
-            onBlur={documentLookup.onBlur}
+            onBlur={(e) => {
+              documentLookup.onBlur(e);
+              equisuizaClientLookup.onBlur(e);
+            }}
             className="rounded-lg border border-border bg-surface px-3 py-2"
           />
+          <input type="hidden" name="equisuizaCodEstadoCivil" value={equisuizaCodEstadoCivil} readOnly />
           <FieldError errors={errors} name="documentNumber" />
           {documentLookup.pending && <p className="text-xs text-muted">Buscando…</p>}
           {documentLookup.message && (
@@ -620,10 +708,18 @@ export function NuevaCotizacionForm({
               required
               defaultValue={editQuote?.risks[0]?.plate ?? ""}
               placeholder="PBX-1234"
-              onBlur={plateLookup.onBlur}
+              onBlur={(e) => {
+                plateLookup.onBlur(e);
+                equisuizaVehicleLookup1.onBlur(e);
+              }}
               className="rounded-lg border border-border bg-surface px-3 py-2"
             />
             <FieldError errors={errors} name="plate1" />
+            {equisuizaVehicleLookup1.message && (
+              <p className={`text-xs ${equisuizaVehicleLookup1.message.kind === "ok" ? "text-green-700" : "text-amber-700"}`}>
+                {equisuizaVehicleLookup1.message.text}
+              </p>
+            )}
             {plateLookup.pending && <p className="text-xs text-muted">Buscando…</p>}
             {plateLookup.message && (
               <p className={`text-xs ${plateLookup.message.kind === "ok" ? "text-green-700" : "text-amber-700"}`}>
@@ -639,6 +735,7 @@ export function NuevaCotizacionForm({
               name="brand1"
               list="brand-suggestions-1"
               required
+              readOnly={vehicle1Locked}
               defaultValue={editQuote?.risks[0]?.brand ?? ""}
               placeholder="Escribe o elige de la lista"
               autoComplete="off"
@@ -653,7 +750,8 @@ export function NuevaCotizacionForm({
                   );
                 }
               }}
-              className="rounded-lg border border-border bg-surface px-3 py-2"
+              onBlur={aigVehicleLookup1.onBlur}
+              className={`rounded-lg border border-border px-3 py-2 ${vehicle1Locked ? "bg-background text-muted" : "bg-surface"}`}
             />
             <datalist id="brand-suggestions-1">
               {brands.map((b) => (
@@ -669,11 +767,29 @@ export function NuevaCotizacionForm({
               name="model1"
               list="model-suggestions-1"
               required
+              readOnly={vehicle1Locked}
               defaultValue={editQuote?.risks[0]?.model ?? ""}
               placeholder="Escribe o elige de la lista al seleccionar marca"
-              className="rounded-lg border border-border bg-surface px-3 py-2"
+              onBlur={aigVehicleLookup1.onBlur}
+              className={`rounded-lg border border-border px-3 py-2 ${vehicle1Locked ? "bg-background text-muted" : "bg-surface"}`}
             />
             <datalist ref={modelDatalistRef} id="model-suggestions-1" />
+            {vehicle1Locked && (
+              <button type="button" onClick={correctVehicle1} className="self-start text-xs text-link underline">
+                Marca/Modelo confirmados por API — Corregir
+              </button>
+            )}
+            {aigVehicleLookup1.message && (
+              <p className={`text-xs ${aigVehicleLookup1.message.kind === "ok" ? "text-green-700" : "text-amber-700"}`}>
+                {aigVehicleLookup1.message.text}
+              </p>
+            )}
+            <input type="hidden" name="equisuizaCodMarca1" value={equisuizaCodMarca} readOnly />
+            <input type="hidden" name="equisuizaCodModeloBase1" value={equisuizaCodModeloBase} readOnly />
+            <input type="hidden" name="aigMarCodigoCore1" value={aigMarCodigoCore} readOnly />
+            <input type="hidden" name="aigModCodigoCore1" value={aigModCodigoCore} readOnly />
+            <input type="hidden" name="aigCodTipoVehiculo1" value={aigCodTipoVehiculo} readOnly />
+            <input type="hidden" name="aigClase1" value={aigClase} readOnly />
           </label>
 
           <label className="flex flex-col gap-1 text-sm">
@@ -802,6 +918,8 @@ export function NuevaCotizacionForm({
                   modelsByBrand={modelsByBrand}
                   initialValue={editQuote?.risks[n - 1]}
                   showFuelType={showFuelType}
+                  showEquisuizaLookup={showClientLocationFields}
+                  showAigLookup={showFuelType}
                 />
               </div>
             ),

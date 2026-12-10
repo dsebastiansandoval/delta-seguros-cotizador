@@ -83,6 +83,16 @@ function riskShape<S extends string>(suffix: S) {
     [`hasTracker${suffix}`]: z.coerce.boolean().default(false),
     [`city${suffix}`]: optionalText(),
     [`province${suffix}`]: optionalText(),
+    // Catálogo marca/modelo ya resuelto por API (ver useEquisuizaVehicleLookup.ts/
+    // useAigVehicleLookup.ts) — campos ocultos, nunca los digita el agente.
+    // Reusados al "Obtener planes" para saltarse esa llamada (ver
+    // equisuiza-quote.adapter.ts/aig-quote.adapter.ts).
+    [`equisuizaCodMarca${suffix}`]: optionalText(),
+    [`equisuizaCodModeloBase${suffix}`]: optionalText(),
+    [`aigMarCodigoCore${suffix}`]: optionalNumber(),
+    [`aigModCodigoCore${suffix}`]: optionalNumber(),
+    [`aigCodTipoVehiculo${suffix}`]: optionalNumber(),
+    [`aigClase${suffix}`]: optionalText(),
   } as {
     [K in `plate${S}` | `brand${S}` | `model${S}`]: z.ZodOptional<z.ZodString>;
   } & {
@@ -105,9 +115,20 @@ function riskShape<S extends string>(suffix: S) {
       z.ZodEnum<{ GASOLINA: "GASOLINA"; DIESEL: "DIESEL"; HIBRIDO: "HIBRIDO"; ELECTRICO: "ELECTRICO" }>
     >;
   } & {
-    [K in `color${S}` | `city${S}` | `province${S}`]: z.ZodOptional<z.ZodString>;
+    [K in
+      | `color${S}`
+      | `city${S}`
+      | `province${S}`
+      | `equisuizaCodMarca${S}`
+      | `equisuizaCodModeloBase${S}`
+      | `aigClase${S}`]: z.ZodOptional<z.ZodString>;
   } & {
-    [K in `commercialValueDollars${S}` | `extrasValueDollars${S}`]: z.ZodOptional<z.ZodNumber>;
+    [K in
+      | `commercialValueDollars${S}`
+      | `extrasValueDollars${S}`
+      | `aigMarCodigoCore${S}`
+      | `aigModCodigoCore${S}`
+      | `aigCodTipoVehiculo${S}`]: z.ZodOptional<z.ZodNumber>;
   } & {
     [K in `hasTracker${S}`]: z.ZodDefault<z.ZodBoolean>;
   };
@@ -168,6 +189,9 @@ const baseAutoQuoteSchema = z.object({
   // — el formulario solo los muestra cuando esa aseguradora participa.
   city: optionalText(),
   address: optionalText(),
+  // cli_cod_est_civil ya resuelto por Equisuiza para este cliente — campo
+  // oculto (ver useEquisuizaClientLookup.ts), nunca un <select> visible.
+  equisuizaCodEstadoCivil: optionalNumber(),
   // FUENTE (ARCHITECTURE.md §24) ya no se pide en el formulario — a pedido
   // de Delta. `clients.source` se queda en la base para datos viejos, pero
   // ningún flujo nuevo lo llena (ver client.service.ts).
@@ -207,6 +231,12 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         hasTracker: data.hasTracker1,
         city: data.city1,
         province: data.province1,
+        equisuizaCodMarca: data.equisuizaCodMarca1,
+        equisuizaCodModeloBase: data.equisuizaCodModeloBase1,
+        aigMarCodigoCore: data.aigMarCodigoCore1,
+        aigModCodigoCore: data.aigModCodigoCore1,
+        aigCodTipoVehiculo: data.aigCodTipoVehiculo1,
+        aigClase: data.aigClase1,
       };
     case "2":
       return {
@@ -223,6 +253,12 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         hasTracker: data.hasTracker2,
         city: data.city2,
         province: data.province2,
+        equisuizaCodMarca: data.equisuizaCodMarca2,
+        equisuizaCodModeloBase: data.equisuizaCodModeloBase2,
+        aigMarCodigoCore: data.aigMarCodigoCore2,
+        aigModCodigoCore: data.aigModCodigoCore2,
+        aigCodTipoVehiculo: data.aigCodTipoVehiculo2,
+        aigClase: data.aigClase2,
       };
     case "3":
       return {
@@ -239,6 +275,12 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         hasTracker: data.hasTracker3,
         city: data.city3,
         province: data.province3,
+        equisuizaCodMarca: data.equisuizaCodMarca3,
+        equisuizaCodModeloBase: data.equisuizaCodModeloBase3,
+        aigMarCodigoCore: data.aigMarCodigoCore3,
+        aigModCodigoCore: data.aigModCodigoCore3,
+        aigCodTipoVehiculo: data.aigCodTipoVehiculo3,
+        aigClase: data.aigClase3,
       };
     case "4":
       return {
@@ -255,6 +297,12 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         hasTracker: data.hasTracker4,
         city: data.city4,
         province: data.province4,
+        equisuizaCodMarca: data.equisuizaCodMarca4,
+        equisuizaCodModeloBase: data.equisuizaCodModeloBase4,
+        aigMarCodigoCore: data.aigMarCodigoCore4,
+        aigModCodigoCore: data.aigModCodigoCore4,
+        aigCodTipoVehiculo: data.aigCodTipoVehiculo4,
+        aigClase: data.aigClase4,
       };
   }
 }
@@ -282,6 +330,12 @@ export const newAutoQuoteSchema = baseAutoQuoteSchema
         hasTracker: v.hasTracker,
         city: v.city,
         province: v.province,
+        equisuizaCodMarca: v.equisuizaCodMarca,
+        equisuizaCodModeloBase: v.equisuizaCodModeloBase,
+        aigMarCodigoCore: v.aigMarCodigoCore,
+        aigModCodigoCore: v.aigModCodigoCore,
+        aigCodTipoVehiculo: v.aigCodTipoVehiculo,
+        aigClase: v.aigClase,
       }));
 
     return {
@@ -307,6 +361,7 @@ export const newAutoQuoteSchema = baseAutoQuoteSchema
       phone: data.phone,
       city: data.city,
       address: data.address,
+      equisuizaCodEstadoCivil: data.equisuizaCodEstadoCivil,
       executive: data.executive,
       vendor: data.vendor,
       vehicles,

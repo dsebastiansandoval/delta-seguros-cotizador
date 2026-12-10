@@ -37,6 +37,12 @@ export const clients = pgTable("clients", {
   // solo se piden en el formulario cuando esa aseguradora participa.
   city: text("city"),
   address: text("address"),
+  // Código de estado civil que Equisuiza ya resuelve para ESTE cliente
+  // puntual (consultarInformacion) — se prellena al perder foco "Documento"
+  // si Equisuiza participa (ver useEquisuizaClientLookup.ts), y se reusa al
+  // "Obtener planes" para no repetir esa llamada (equisuiza-quote.adapter.ts
+  // también la resuelve sola si esto viene vacío — ver DEFAULT_COD_ESTADO_CIVIL).
+  equisuizaCodEstadoCivil: integer("equisuiza_cod_estado_civil"),
   source: text("source"), // FUENTE del Excel
   // EJECUTIVO del Excel (DATOS VH!D8) — ya no es asignable: desde que se
   // agregó VENDEDOR (abajo), este campo es puramente de auditoría, siempre
@@ -88,6 +94,20 @@ export const vehicles = pgTable("vehicles", {
   // `city`, porque a diferencia de la ciudad sí hay una lista cerrada y
   // estable que vale la pena ofrecer.
   province: text("province"),
+  // Catálogo interno de marca/modelo resuelto por placa (datosVehiculo) —
+  // null = no resuelto todavía, o Equisuiza no tiene esta placa registrada.
+  // Prellenado al perder foco "Placa" (useEquisuizaVehicleLookup.ts) cuando
+  // Equisuiza participa; reusado al "Obtener planes" para saltarse esa
+  // llamada (equisuiza-quote.adapter.ts la resuelve sola si viene vacío).
+  equisuizaCodMarca: text("equisuiza_cod_marca"),
+  equisuizaCodModeloBase: text("equisuiza_cod_modelo_base"),
+  // Homologación de marca+modelo contra el catálogo real de AIG
+  // (resolveAigVehicleCatalog) — mismo criterio: prellenado al perder foco
+  // Marca/Modelo (useAigVehicleLookup.ts), reusado al "Obtener planes AIG".
+  aigMarCodigoCore: integer("aig_mar_codigo_core"),
+  aigModCodigoCore: integer("aig_mod_codigo_core"),
+  aigCodTipoVehiculo: integer("aig_cod_tipo_vehiculo"),
+  aigClase: text("aig_clase"),
   ...timestamps,
 });
 
