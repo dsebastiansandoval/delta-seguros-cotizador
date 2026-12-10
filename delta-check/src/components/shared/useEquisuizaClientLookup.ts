@@ -8,16 +8,18 @@ import { isValidCedula, isValidRuc } from "@/domains/lookup/cedula.validator";
  * Prellenado de "a) Información Cliente" de Equisuiza al perder foco
  * "Documento" — solo cuando Equisuiza participa (`enabled`). `onFound`
  * recibe todo lo que vino: `codEstadoCivil` (siempre, es la condición de
- * "FOUND") y, si vinieron, `city`/`address`/`maritalStatus`/`gender` —
- * cada uno se usa distinto en el formulario:
+ * "FOUND") y, si vinieron, `firstName`/`lastName`/`birthDate`/`city`/
+ * `address`/`maritalStatus`/`gender` — cada uno se usa distinto:
  *
  * - `codEstadoCivil` va oculto, sin tocar el <select> "Estado civil" — ese
  *   código solo alimenta CodEstadoCivil del paso f) de Equisuiza (ver
  *   equisuiza-quote.adapter.ts) y no tiene por qué coincidir con el
  *   `maritalStatus` que sí ven AIG/Latina/Cóndor.
- * - `city`/`address` SÍ prellenan los campos visibles (se bloquean
- *   después, ver NuevaCotizacionForm.tsx) — nadie más los exige hoy, así
- *   que no hay con qué chocar.
+ * - `firstName`/`lastName`/`birthDate`/`city`/`address` SÍ prellenan los
+ *   campos visibles y se bloquean después (ver NuevaCotizacionForm.tsx) —
+ *   Equisuiza pisa lo que haya puesto el SRI/EcuadorAPI, a propósito:
+ *   cuando Equisuiza participa, su dato es el que se usa para cotizar con
+ *   ellos, así que es el que manda.
  * - `maritalStatus`/`gender` (en texto) son solo una SUGERENCIA — igual
  *   que useGenderSuggestion.ts: se ofrecen, nunca pisan un valor que el
  *   agente ya haya elegido a mano.
@@ -31,6 +33,9 @@ export function useEquisuizaClientLookup({
   documentTypeRef: RefObject<HTMLSelectElement | null>;
   onFound: (info: {
     codEstadoCivil: number;
+    firstName: string | null;
+    lastName: string | null;
+    birthDate: string | null;
     city: string | null;
     address: string | null;
     maritalStatus: "CASADO" | "DIVORCIADO" | "SOLTERO" | "UNION_DE_HECHO" | "VIUDO" | null;
@@ -56,6 +61,9 @@ export function useEquisuizaClientLookup({
         if (result.status === "FOUND") {
           onFound({
             codEstadoCivil: result.codEstadoCivil,
+            firstName: result.firstName,
+            lastName: result.lastName,
+            birthDate: result.birthDate,
             city: result.city,
             address: result.address,
             maritalStatus: result.maritalStatus,

@@ -196,7 +196,7 @@ export async function lookupAigVehicleCatalog(
 }
 
 /**
- * Datos que Equisuiza ya tiene resueltos para este cliente (estado civil,
+ * Datos que Equisuiza ya tiene resueltos para este cliente (identidad,
  * ciudad, dirección, estado civil/género en texto) — dispara al perder
  * foco "Documento" SOLO cuando SESA está marcada (ver
  * useEquisuizaClientLookup.ts). Es PII de un tercero, mismo permiso que
@@ -205,6 +205,9 @@ export async function lookupAigVehicleCatalog(
 export async function lookupEquisuizaClientByDocument(documentNumber: string): Promise<
   EquisuizaLookupResult<{
     codEstadoCivil: number;
+    firstName: string | null;
+    lastName: string | null;
+    birthDate: string | null;
     city: string | null;
     address: string | null;
     maritalStatus: "CASADO" | "DIVORCIADO" | "SOLTERO" | "UNION_DE_HECHO" | "VIUDO" | null;

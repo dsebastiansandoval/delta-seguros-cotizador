@@ -349,15 +349,18 @@ function genderFromEquisuiza(text: string | undefined): EquisuizaQuoteRequest["c
 /**
  * Mismo criterio que lookupEquisuizaVehicleCatalog, para "a) Información
  * Cliente" por cédula/RUC — además del estado civil (código, para
- * CodEstadoCivil), trae ciudad/dirección y estado civil/género en texto
- * para prellenar/sugerir esos campos del formulario (ver
- * useEquisuizaClientLookup.ts). `city`/`address`/`maritalStatus`/`gender`
- * vienen `null` individualmente si ese campo puntual no vino en la
- * respuesta — no todo o nada.
+ * CodEstadoCivil), trae identidad (nombre/apellidos/fecha de nacimiento),
+ * ciudad/dirección y estado civil/género en texto, para prellenar/sugerir
+ * esos campos del formulario cuando Equisuiza participa (ver
+ * useEquisuizaClientLookup.ts). Cada campo viene `null` individualmente si
+ * no vino en la respuesta — no todo o nada.
  */
 export async function lookupEquisuizaClientInfo(documentNumber: string): Promise<
   EquisuizaLookupResult<{
     codEstadoCivil: number;
+    firstName: string | null;
+    lastName: string | null;
+    birthDate: string | null;
     city: string | null;
     address: string | null;
     maritalStatus: EquisuizaQuoteRequest["client"]["maritalStatus"];
@@ -376,9 +379,14 @@ export async function lookupEquisuizaClientInfo(documentNumber: string): Promise
   if (codEstadoCivil == null) return { status: "NOT_FOUND" };
 
   const data = (clientInfo.data as EquisuizaClientInfoResponse).data!;
+  const lastName = [data.cli_apellido1, data.cli_apellido2].filter(Boolean).join(" ") || null;
   return {
     status: "FOUND",
     codEstadoCivil,
+    firstName: data.cli_nombre ?? null,
+    lastName,
+    // cli_fec_nacimiento viene "1987-02-26T10:00:00+00:00" — solo se usa la fecha, como el resto del formulario (YYYY-MM-DD).
+    birthDate: data.cli_fec_nacimiento ? data.cli_fec_nacimiento.slice(0, 10) : null,
     city: data.cli_dir_ciudad ?? null,
     address: data.cli_dir_detalle ?? null,
     maritalStatus: maritalStatusFromEquisuiza(data.cli_est_civil),

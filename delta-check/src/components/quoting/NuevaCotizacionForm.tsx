@@ -242,12 +242,14 @@ export function NuevaCotizacionForm({
       setVehicle1Locked(true);
     },
   });
-  // Ciudad/dirección del cliente, bloqueadas al confirmarse por Equisuiza —
-  // mismo criterio que Marca/Modelo del vehículo. Estado civil/Género en
-  // cambio son solo SUGERENCIA (como ya hace useGenderSuggestion con el
-  // nombre): se ofrecen sin pisar un valor que el agente ya eligió, y sin
-  // bloquear el campo después.
-  const [clientLocationLocked, setClientLocationLocked] = useState(
+  // Identidad + ciudad/dirección del cliente, bloqueadas al confirmarse por
+  // Equisuiza (pisa lo que haya puesto el SRI/EcuadorAPI a propósito —
+  // cuando Equisuiza participa, su dato es el que se usa para cotizar con
+  // ellos) — mismo criterio que Marca/Modelo del vehículo. Estado civil/
+  // Género en cambio son solo SUGERENCIA (como ya hace useGenderSuggestion
+  // con el nombre): se ofrecen sin pisar un valor que el agente ya eligió,
+  // y sin bloquear el campo después.
+  const [equisuizaClientInfoLocked, setEquisuizaClientInfoLocked] = useState(
     Boolean(editQuote?.client.city || editQuote?.client.address),
   );
   const [maritalStatusSuggestedByEquisuiza, setMaritalStatusSuggestedByEquisuiza] = useState(false);
@@ -257,10 +259,13 @@ export function NuevaCotizacionForm({
     documentTypeRef,
     onFound: (info) => {
       setEquisuizaCodEstadoCivil(info.codEstadoCivil);
-      if (info.city || info.address) {
+      if (info.firstName || info.lastName || info.birthDate || info.city || info.address) {
+        if (firstNameRef.current && info.firstName) firstNameRef.current.value = info.firstName;
+        if (lastNameRef.current && info.lastName) lastNameRef.current.value = info.lastName;
+        if (info.birthDate) setBirthDate(info.birthDate);
         if (clientCityRef.current && info.city) clientCityRef.current.value = info.city;
         if (clientAddressRef.current && info.address) clientAddressRef.current.value = info.address;
-        setClientLocationLocked(true);
+        setEquisuizaClientInfoLocked(true);
       }
       if (info.maritalStatus && maritalStatusRef.current && maritalStatusRef.current.value === "") {
         maritalStatusRef.current.value = info.maritalStatus;
@@ -273,8 +278,11 @@ export function NuevaCotizacionForm({
     },
   });
 
-  function correctClientLocation() {
-    setClientLocationLocked(false);
+  function correctEquisuizaClientInfo() {
+    setEquisuizaClientInfoLocked(false);
+    if (firstNameRef.current) firstNameRef.current.value = "";
+    if (lastNameRef.current) lastNameRef.current.value = "";
+    setBirthDate("");
     if (clientCityRef.current) clientCityRef.current.value = "";
     if (clientAddressRef.current) clientAddressRef.current.value = "";
   }
@@ -532,9 +540,10 @@ export function NuevaCotizacionForm({
               <input
                 ref={firstNameRef}
                 name="firstName"
+                readOnly={equisuizaClientInfoLocked}
                 defaultValue={editQuote?.client.firstName ?? ""}
                 onBlur={(e) => genderSuggestion.onFirstNameBlur(e.target.value)}
-                className="rounded-lg border border-border bg-surface px-3 py-2"
+                className={`rounded-lg border border-border px-3 py-2 ${equisuizaClientInfoLocked ? "bg-background text-muted" : "bg-surface"}`}
               />
             </label>
 
@@ -543,8 +552,9 @@ export function NuevaCotizacionForm({
               <input
                 ref={lastNameRef}
                 name="lastName"
+                readOnly={equisuizaClientInfoLocked}
                 defaultValue={editQuote?.client.lastName ?? ""}
-                className="rounded-lg border border-border bg-surface px-3 py-2"
+                className={`rounded-lg border border-border px-3 py-2 ${equisuizaClientInfoLocked ? "bg-background text-muted" : "bg-surface"}`}
               />
             </label>
 
@@ -553,10 +563,11 @@ export function NuevaCotizacionForm({
               <input
                 name="birthDate"
                 type="date"
+                readOnly={equisuizaClientInfoLocked}
                 value={birthDate}
                 max={new Date().toISOString().slice(0, 10)}
                 onChange={(e) => setBirthDate(e.target.value)}
-                className="rounded-lg border border-border bg-surface px-3 py-2"
+                className={`rounded-lg border border-border px-3 py-2 ${equisuizaClientInfoLocked ? "bg-background text-muted" : "bg-surface"}`}
               />
               {age != null && <p className="text-xs text-muted">Edad: {age} años</p>}
               <FieldError errors={errors} name="birthDate" />
@@ -650,10 +661,10 @@ export function NuevaCotizacionForm({
               <input
                 ref={clientCityRef}
                 name="city"
-                readOnly={clientLocationLocked}
+                readOnly={equisuizaClientInfoLocked}
                 defaultValue={editQuote?.client.city ?? ""}
                 placeholder="Lo exige Equisuiza"
-                className={`rounded-lg border border-border px-3 py-2 ${clientLocationLocked ? "bg-background text-muted" : "bg-surface"}`}
+                className={`rounded-lg border border-border px-3 py-2 ${equisuizaClientInfoLocked ? "bg-background text-muted" : "bg-surface"}`}
               />
             </label>
 
@@ -662,14 +673,14 @@ export function NuevaCotizacionForm({
               <input
                 ref={clientAddressRef}
                 name="address"
-                readOnly={clientLocationLocked}
+                readOnly={equisuizaClientInfoLocked}
                 defaultValue={editQuote?.client.address ?? ""}
                 placeholder="Lo exige Equisuiza"
-                className={`rounded-lg border border-border px-3 py-2 ${clientLocationLocked ? "bg-background text-muted" : "bg-surface"}`}
+                className={`rounded-lg border border-border px-3 py-2 ${equisuizaClientInfoLocked ? "bg-background text-muted" : "bg-surface"}`}
               />
-              {clientLocationLocked && (
-                <button type="button" onClick={correctClientLocation} className="self-start text-xs text-link underline">
-                  Confirmados por Equisuiza — Corregir
+              {equisuizaClientInfoLocked && (
+                <button type="button" onClick={correctEquisuizaClientInfo} className="self-start text-xs text-link underline">
+                  Nombres/Apellidos/Fecha de nacimiento/Ciudad/Dirección confirmados por Equisuiza — Corregir
                 </button>
               )}
             </label>
