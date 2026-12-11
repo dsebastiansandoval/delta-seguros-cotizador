@@ -27,6 +27,21 @@ function normalize(value: string): string {
     .replace(/\./g, "");
 }
 
+/**
+ * Segundo caso puntual detectado (2026-12-11, cliente real): nuestro texto
+ * (sacado de Equisuiza/ANT) trae "EQA 350 I AC 5P 4X4 TA EV" y el cat\u00e1logo
+ * real de AIG tiene "EQA 350 AC 5P 4X4 TA EV" \u2014 la "I" de m\u00e1s no calza con
+ * nada. Se quitan los tokens de UNA sola letra (separados por espacio) como
+ * segundo intento, nunca como primero: un trim real (ej. "CROSS", "SPORT")
+ * nunca mide 1 car\u00e1cter, as\u00ed que esto no se confunde con un modelo distinto.
+ */
+function stripSingleLetterTokens(value: string): string {
+  return value
+    .split(" ")
+    .filter((token) => token.length !== 1)
+    .join(" ");
+}
+
 async function fetchMarcas(token: string): Promise<AigMarca[] | null> {
   const result = await callAig("marcas/listar-marcas-aig", {
     method: "GET",
@@ -64,7 +79,10 @@ export async function resolveAigVehicleCatalog(
   const modelos = await fetchModelos(token, brandMatch.marCodigoCore);
   if (!modelos) return null;
 
-  const modelMatch = modelos.find((m) => normalize(m.modNombre) === normalize(model));
+  const normalizedModel = normalize(model);
+  const modelMatch =
+    modelos.find((m) => normalize(m.modNombre) === normalizedModel) ??
+    modelos.find((m) => stripSingleLetterTokens(normalize(m.modNombre)) === stripSingleLetterTokens(normalizedModel));
   if (!modelMatch) return null;
 
   return {
