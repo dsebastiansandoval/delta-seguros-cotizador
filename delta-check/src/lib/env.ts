@@ -75,6 +75,21 @@ const envSchema = z.object({
   AIG_CORREO_USUARIO: z.string().optional(),
   AIG_EMPRESA: z.string().default("AIGMETROPOLITANA"),
 
+  // Generali — cotización de Autos por API ("API - Tarificador", sandbox DEV,
+  // dic-2026, Pamela Caviedes). Autenticación con correo + clave que Generali
+  // asignó a Delta (POST /auth → idToken de Cognito). GENERALI_PASSWORD es
+  // secreto: solo en Vercel/.env.local, nunca en el repo. GENERALI_BROKER_CODE
+  // es el "código interno de bróker" de Delta en Generali — el PDF dice
+  // "confirmar con comercial el código a enviar", así que no tiene default.
+  // Sin las tres (correo, clave, código de bróker), el gateway devuelve
+  // NOT_CONFIGURED y Generali sigue cotizándose a mano, como hoy. BASE_URL
+  // apunta al stage `dev` (sandbox) — producción será otra URL/stage.
+  GENERALI_BASE_URL: z.string().default("https://5l12beu8ul.execute-api.us-east-1.amazonaws.com/dev"),
+  GENERALI_EMAIL: z.string().optional(),
+  GENERALI_PASSWORD: z.string().optional(),
+  GENERALI_BROKER_CODE: z.string().optional(),
+  GENERALI_PRODUCT_CODE: z.string().default("89"),
+
   // Adjuntos de Siniestros (AWS S3, Workstream F.1/E.5 de la reunión 6-nov).
   // Opcionales en conjunto: sin las 4, la sección de adjuntos se oculta/avisa
   // "no configurado" en vez de romper la página — mismo criterio que el
