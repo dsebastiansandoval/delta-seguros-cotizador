@@ -282,6 +282,7 @@ export class EquisuizaQuoteAdapter {
       body: buildRiskRequest(input),
     });
     if (!risk.ok) return { status: "ERROR", step: "risk", message: risk.message, raw };
+    console.log("[equisuiza:debug:risk-raw]", JSON.stringify(risk.data));
     const riskResponse = parseRiskResponse(risk.data);
     if (!riskResponse) return { status: "ERROR", step: "risk", message: "Respuesta de antifraude con formato inesperado", raw };
     raw.risk = riskResponse;
