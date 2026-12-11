@@ -178,12 +178,21 @@ describe("EquisuizaQuoteAdapter", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
-  it("corta en 'vehicleInfo' si esa llamada falla por red (ahora es obligatoria, no informativa)", async () => {
-    queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, Promise.reject(Object.assign(new Error("fail"), { name: "AbortError" })));
+  it("corta en 'vehicleInfo' si esa llamada falla por red incluso tras reintentar (ahora es obligatoria, no informativa)", async () => {
+    const timeout = () => Promise.reject(Object.assign(new Error("fail"), { name: "AbortError" }));
+    queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, timeout(), timeout());
     const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
     expect(result).toMatchObject({ status: "ERROR", step: "vehicleInfo" });
     if (result.status === "ERROR") expect(result.message).toContain("no respondió a tiempo");
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it("reintenta una vez ante timeout y sigue si el segundo intento responde bien", async () => {
+    const timeout = () => Promise.reject(Object.assign(new Error("fail"), { name: "AbortError" }));
+    queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, timeout(), VEHICLE_INFO_OK, RISK_VERDE, RATE_OK, FINAL_PREMIUM_OK);
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "QUOTED" });
+    expect(fetchMock).toHaveBeenCalledTimes(8);
   });
 
   it("bloquea por semáforo de riesgo NARANJA/ROJO sin calcular tasa", async () => {

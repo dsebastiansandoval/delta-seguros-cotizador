@@ -57,10 +57,10 @@ const RATE_TIMEOUT_MS = 20_000;
  * Equisuiza (`Ocp-Apim-Subscription-Key`, Azure API Management) en vez de
  * `Authorization: Bearer`.
  */
-async function callEquisuiza(
+async function callEquisuizaOnce(
   path: string,
   options: { method: "GET" | "POST"; body?: unknown; query?: Record<string, string>; timeoutMs?: number },
-): Promise<{ ok: true; data: unknown } | { ok: false; message: string }> {
+): Promise<{ ok: true; data: unknown } | { ok: false; message: string; timedOut: boolean }> {
   const url = new URL(`${env.EQUISUIZA_BASE_URL}${path}`);
   for (const [key, value] of Object.entries(options.query ?? {})) url.searchParams.set(key, value);
 
@@ -83,14 +83,32 @@ async function callEquisuiza(
     const text = await res.text();
     const data = text ? safeJsonParse(text) : null;
 
-    if (!res.ok) return { ok: false, message: `Equisuiza respondió ${res.status} en ${path}` };
+    if (!res.ok) return { ok: false, message: `Equisuiza respondió ${res.status} en ${path}`, timedOut: false };
     return { ok: true, data };
   } catch (err) {
-    const message = err instanceof Error && err.name === "AbortError" ? `Equisuiza no respondió a tiempo (${path})` : `No se pudo contactar a Equisuiza (${path})`;
-    return { ok: false, message };
+    const timedOut = err instanceof Error && err.name === "AbortError";
+    const message = timedOut ? `Equisuiza no respondió a tiempo (${path})` : `No se pudo contactar a Equisuiza (${path})`;
+    return { ok: false, message, timedOut };
   } finally {
     clearTimeout(timeout);
   }
+}
+
+/**
+ * Un reintento ante timeout (nunca ante un error real de negocio/HTTP) — la
+ * lentitud vista contra staging (listas negras, tasa) es un cold-start
+ * puntual del otro lado, no un endpoint caído: 54.8s una vez, 1.2-2.5s las 6
+ * veces siguientes con la misma request (medición 2026-12-05, ver
+ * `RATE_TIMEOUT_MS`). Más barato reintentar una vez que subir el timeout al
+ * peor caso y arriesgar el `maxDuration=60` de la página.
+ */
+async function callEquisuiza(
+  path: string,
+  options: { method: "GET" | "POST"; body?: unknown; query?: Record<string, string>; timeoutMs?: number },
+): Promise<{ ok: true; data: unknown } | { ok: false; message: string }> {
+  const first = await callEquisuizaOnce(path, options);
+  if (first.ok || !first.timedOut) return first;
+  return callEquisuizaOnce(path, options);
 }
 
 function safeJsonParse(text: string): unknown {
