@@ -221,6 +221,9 @@ export function NuevaCotizacionForm({
     enabled: showClientLocationFields,
     brandRef,
     modelRef,
+    yearRef,
+    colorRef,
+    commercialValueRef,
     // Igual que onFound de EcuadorAPI arriba: esto también llena Marca/
     // Modelo por ref, sin blur real — hay que empujar la homologación de
     // AIG a mano.
@@ -852,7 +855,7 @@ export function NuevaCotizacionForm({
             <datalist ref={modelDatalistRef} id="model-suggestions-1" />
             {vehicle1Locked && (
               <button type="button" onClick={correctVehicle1} className="self-start text-xs text-link underline">
-                Marca/Modelo confirmados por API — Corregir
+                Marca/Modelo confirmados — Clic para modificar
               </button>
             )}
             {aigVehicleLookup1.message && (
@@ -875,8 +878,9 @@ export function NuevaCotizacionForm({
               name="year1"
               type="number"
               required
+              readOnly={vehicle1Locked}
               defaultValue={editQuote?.risks[0]?.year ?? new Date().getFullYear()}
-              className="rounded-lg border border-border bg-surface px-3 py-2"
+              className={`rounded-lg border border-border px-3 py-2 ${vehicle1Locked ? "bg-background text-muted" : "bg-surface"}`}
             />
           </label>
 
@@ -913,7 +917,7 @@ export function NuevaCotizacionForm({
             </label>
           )}
 
-          <VehicleColorPicker name="color1" initialValue={editQuote?.risks[0]?.color} colorRef={colorRef} />
+          <VehicleColorPicker name="color1" initialValue={editQuote?.risks[0]?.color} colorRef={colorRef} disabled={vehicle1Locked} />
 
           <label className="flex flex-col gap-1 text-sm">
             Valor comercial (USD)

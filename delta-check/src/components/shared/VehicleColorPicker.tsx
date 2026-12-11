@@ -77,10 +77,13 @@ export function VehicleColorPicker({
   name,
   initialValue,
   colorRef,
+  disabled = false,
 }: {
   name: string;
   initialValue?: string | null;
   colorRef: RefObject<HTMLInputElement | null>;
+  /** Bloqueado junto con Marca/Modelo/Año cuando Equisuiza ya lo confirmó por placa (ver useEquisuizaVehicleLookup.ts) — mismo criterio, no se puede abrir el popup para cambiarlo sin pasar por "Corregir". */
+  disabled?: boolean;
 }) {
   const [selected, setSelected] = useState(() => closestColor(initialValue ?? ""));
   const [open, setOpen] = useState(false);
@@ -124,10 +127,11 @@ export function VehicleColorPicker({
       <input ref={colorRef} type="hidden" name={name} defaultValue={initialValue ?? ""} />
       <button
         type="button"
+        disabled={disabled}
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="true"
         aria-expanded={open}
-        className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2"
+        className={`flex items-center gap-2 rounded-lg border border-border px-3 py-2 ${disabled ? "bg-background text-muted" : "bg-surface"}`}
       >
         <Swatch hex={active?.hex ?? null} />
         <span>{active?.label ?? "Elegir"}</span>
@@ -139,20 +143,23 @@ export function VehicleColorPicker({
           className="absolute top-full left-0 z-10 mt-1 grid w-64 grid-cols-6 gap-1.5 rounded-lg border border-border bg-surface p-2 shadow-lg"
         >
           {VEHICLE_COLORS.map((c) => (
-            <button
-              key={c.value}
-              type="button"
-              onClick={() => pick(c.value)}
-              title={c.label}
-              aria-label={c.label}
-              aria-pressed={selected === c.value}
-              className={`flex h-8 w-8 items-center justify-center rounded-md border-2 ${
-                selected === c.value ? "border-delta-navy ring-2 ring-delta-navy/40" : "border-border"
-              }`}
-              style={{
-                background: c.hex ?? "repeating-linear-gradient(45deg, #d1d5db, #d1d5db 3px, #ffffff 3px, #ffffff 6px)",
-              }}
-            />
+            <div key={c.value} className="group relative">
+              <button
+                type="button"
+                onClick={() => pick(c.value)}
+                aria-label={c.label}
+                aria-pressed={selected === c.value}
+                className={`flex h-8 w-8 items-center justify-center rounded-md border-2 ${
+                  selected === c.value ? "border-delta-navy ring-2 ring-delta-navy/40" : "border-border"
+                }`}
+                style={{
+                  background: c.hex ?? "repeating-linear-gradient(45deg, #d1d5db, #d1d5db 3px, #ffffff 3px, #ffffff 6px)",
+                }}
+              />
+              <span className="pointer-events-none absolute -top-7 left-1/2 z-20 -translate-x-1/2 rounded bg-delta-navy px-1.5 py-0.5 text-xs whitespace-nowrap text-white opacity-0 transition-opacity group-hover:opacity-100">
+                {c.label}
+              </span>
+            </div>
           ))}
         </div>
       )}

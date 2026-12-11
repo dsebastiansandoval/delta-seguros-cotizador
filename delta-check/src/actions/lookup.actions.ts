@@ -137,9 +137,17 @@ export async function lookupVehicleByPlate(plate: string): Promise<VehiclePlateL
  * usa "Obtener planes Equisuiza", suelta para poder llamarla antes de que
  * exista la cotización.
  */
-export async function lookupEquisuizaVehicleByPlate(
-  plate: string,
-): Promise<EquisuizaLookupResult<{ marca: string; modelo: string; codMarca: string; codModeloBase: string }>> {
+export async function lookupEquisuizaVehicleByPlate(plate: string): Promise<
+  EquisuizaLookupResult<{
+    marca: string;
+    modelo: string;
+    codMarca: string;
+    codModeloBase: string;
+    color: string | null;
+    year: number | null;
+    suggestedCommercialValueCents: number | null;
+  }>
+> {
   const session = await requirePermission("quote:create");
   await rateLimit(`lookup:${session.userId}`, { limit: 20, window: "1 m" });
 

@@ -138,6 +138,26 @@ function parseVehicleInfoResponse(raw: unknown): { codMarca: string; codModeloBa
   return { codMarca, codModeloBase };
 }
 
+/** "14551.0000" → 1455100 centavos. `null` si no viene o no es un número válido (ver nota de `precioventa` en equisuiza.types.ts). */
+function parseEquisuizaMoneyCents(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const value = Number.parseFloat(raw);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return Math.round(value * 100);
+}
+
+/**
+ * Las cifras de "precio de venta" que traen las APIs (Equisuiza u otra que
+ * se agregue después) vienen con decimales de centavo que no aportan nada
+ * como sugerencia editable (ej. $14.551 exactos) — se redondea hacia abajo
+ * a la centena de dólar más cercana (ej. $14.551 → $14.500, pedido de
+ * David, 2026-12-10) antes de usarse como sugerencia de Valor comercial.
+ */
+function roundDownToNearestHundredDollars(cents: number | null): number | null {
+  if (cents === null) return null;
+  return Math.floor(cents / 10_000) * 10_000;
+}
+
 /**
  * Confirmado contra una respuesta real de staging (2026-12-05, cliente
  * real): trae `cli_cod_est_civil` ya resuelto por Equisuiza para ESE
@@ -314,10 +334,25 @@ export type EquisuizaLookupResult<T> =
  * suelto para poder llamarlo apenas se tiene la placa, antes de que exista
  * una cotización. Nunca dispara nada más de la cadena (sin listas negras,
  * sin antifraude) — solo esta consulta informativa.
+ *
+ * `color`/`year` se bloquean igual que marca/modelo (mismo criterio: dato
+ * de catálogo de ESE vehículo puntual, no algo que el agente deba inventar);
+ * `suggestedCommercialValueCents` (de `precioventa`, confirmado por Danilo
+ * como la referencia oficial — ver nota en equisuiza.types.ts) NUNCA se
+ * bloquea — solo sugiere: alimenta la tolerancia ±15% de Equisuiza, pero el
+ * agente puede necesitar ajustarlo.
  */
-export async function lookupEquisuizaVehicleCatalog(
-  plate: string,
-): Promise<EquisuizaLookupResult<{ marca: string; modelo: string; codMarca: string; codModeloBase: string }>> {
+export async function lookupEquisuizaVehicleCatalog(plate: string): Promise<
+  EquisuizaLookupResult<{
+    marca: string;
+    modelo: string;
+    codMarca: string;
+    codModeloBase: string;
+    color: string | null;
+    year: number | null;
+    suggestedCommercialValueCents: number | null;
+  }>
+> {
   if (!env.EQUISUIZA_SUBSCRIPTION_KEY) return { status: "NOT_CONFIGURED" };
 
   const vehicleInfo = await callEquisuiza("/api/v1.1/gestionproductos/objetoasegurable/vehiculo/datosVehiculo", {
@@ -330,7 +365,18 @@ export async function lookupEquisuizaVehicleCatalog(
   const data = (vehicleInfo.data as EquisuizaVehicleInfoResponse | null)?.data;
   if (!codes || !data) return { status: "NOT_FOUND" };
 
-  return { status: "FOUND", marca: data.marca, modelo: data.modelo, codMarca: codes.codMarca, codModeloBase: codes.codModeloBase };
+  const year = data.anio ? Number.parseInt(data.anio, 10) : NaN;
+
+  return {
+    status: "FOUND",
+    marca: data.marca,
+    modelo: data.modelo,
+    codMarca: codes.codMarca,
+    codModeloBase: codes.codModeloBase,
+    color: data.color ?? null,
+    year: Number.isFinite(year) ? year : null,
+    suggestedCommercialValueCents: roundDownToNearestHundredDollars(parseEquisuizaMoneyCents(data.precioventa)),
+  };
 }
 
 /** "CASADO"/"DIVORCIADO"/"SOLTERO"/"VIUDO" coinciden tal cual; "UNION LIBRE" es nuestro UNION_DE_HECHO — mismo mapeo que maritalStatusForRisk en equisuiza-request-builder.ts, pero a la inversa. */

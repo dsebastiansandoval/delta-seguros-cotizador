@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "@/lib/env";
-import { EquisuizaQuoteAdapter } from "./equisuiza-quote.adapter";
+import { EquisuizaQuoteAdapter, lookupEquisuizaVehicleCatalog } from "./equisuiza-quote.adapter";
 import type { EquisuizaQuoteRequest } from "./equisuiza.types";
 
 /**
@@ -264,5 +264,96 @@ describe("EquisuizaQuoteAdapter", () => {
     const activePolicyUrl = fetchMock.mock.calls[2][0] as URL;
     expect(activePolicyUrl.pathname.endsWith("/api/v1.1/gestionproductos/poliza/vehiculo/validarVigencia")).toBe(true);
     expect(activePolicyUrl.searchParams.get("placa")).toBe(maliciousPlate);
+  });
+});
+
+/**
+ * `lookupEquisuizaVehicleCatalog` — prellenado suelto de "Nueva cotización"
+ * (ver useEquisuizaVehicleLookup.ts). Cubre que `color`/`anio`/`precioventa`
+ * (la respuesta real trae más campos de los que solo marca/modelo/catálogo)
+ * se extraigan — `precioventa`, no `preciopromedio`/`preciominimo`/
+ * `preciomaximo`/`valoravaluo`, es la referencia que Danilo confirmó para la
+ * tolerancia ±15% (ver nota en equisuiza.types.ts).
+ */
+describe("lookupEquisuizaVehicleCatalog", () => {
+  const originalKey = env.EQUISUIZA_SUBSCRIPTION_KEY;
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    env.EQUISUIZA_SUBSCRIPTION_KEY = "test-subscription-key";
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    env.EQUISUIZA_SUBSCRIPTION_KEY = originalKey;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("extrae color/año/valor comercial sugerido (precioventa) además del catálogo marca/modelo", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, {
+        data: {
+          placa: "PDK9518",
+          marca: "PEUGEOT",
+          modelo: "301",
+          cod_marca: "377",
+          cod_modelo: "892",
+          cod_tipo: "77",
+          color: "PLOMO",
+          anio: "2020",
+          precioventa: "14551.0000",
+        },
+        codigo: 200,
+        mensaje: "Success",
+      }),
+    );
+    const result = await lookupEquisuizaVehicleCatalog("PDK9518");
+    expect(result).toEqual({
+      status: "FOUND",
+      marca: "PEUGEOT",
+      modelo: "301",
+      codMarca: "377",
+      codModeloBase: "892",
+      color: "PLOMO",
+      year: 2020,
+      // $14.551 → $14.500 — redondeado hacia abajo a la centena (ver roundDownToNearestHundredDollars).
+      suggestedCommercialValueCents: 1_450_000,
+    });
+  });
+
+  it("devuelve color/year/suggestedCommercialValueCents en null si no vienen en la respuesta", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, {
+        data: { placa: "PBX1234", marca: "TOYOTA", modelo: "YARIS", cod_marca: "377", cod_modelo: "892", cod_tipo: "77" },
+        codigo: 200,
+        mensaje: "Success",
+      }),
+    );
+    const result = await lookupEquisuizaVehicleCatalog("PBX1234");
+    expect(result).toEqual({
+      status: "FOUND",
+      marca: "TOYOTA",
+      modelo: "YARIS",
+      codMarca: "377",
+      codModeloBase: "892",
+      color: null,
+      year: null,
+      suggestedCommercialValueCents: null,
+    });
+  });
+
+  it("devuelve NOT_FOUND si la placa no está registrada en Equisuiza (codigo !== 200)", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { data: null, codigo: 404, mensaje: "No encontrado" }));
+    const result = await lookupEquisuizaVehicleCatalog("ZZZ9999");
+    expect(result).toEqual({ status: "NOT_FOUND" });
+  });
+
+  it("devuelve NOT_CONFIGURED sin llamar a nada si no hay subscription key", async () => {
+    env.EQUISUIZA_SUBSCRIPTION_KEY = undefined;
+    const result = await lookupEquisuizaVehicleCatalog("PBX1234");
+    expect(result).toEqual({ status: "NOT_CONFIGURED" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

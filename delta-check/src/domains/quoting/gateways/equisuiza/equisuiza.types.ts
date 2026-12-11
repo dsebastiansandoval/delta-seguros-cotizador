@@ -139,10 +139,25 @@ export type EquisuizaVehicleInfoQuery = { codOrigen: string; codUsuario: string;
  * haya que pedirle a Danilo: se resuelve por placa, uno por uno. `data: null`
  * con `codigo !== 200` significa que esa placa no está registrada en el
  * sistema de Equisuiza (no se puede calcular la tasa para ese vehículo).
+ *
+ * La respuesta real trae varios campos más de los que se tipan explícito
+ * (`[key: string]: unknown`) — `color`, `anio` y `precioventa` sí se
+ * aprovechan (ver `lookupEquisuizaVehicleCatalog`). El Postman no documenta
+ * respuestas, pero sí lo confirmó Danilo por escrito (reunión/transcript,
+ * 2026-12-10): el "precio de venta" que devuelve esta misma API
+ * (`precioventa`) es la referencia oficial para la tolerancia ±15% —
+ * `preciopromedio`/`preciominimo`/`preciomaximo`/`valoravaluo` NO son los
+ * que Equisuiza espera que se use.
  */
 export type EquisuizaVehicleInfoResponse = {
   data: {
     placa: string;
+    /** Nombre de color de Equisuiza (ej. "PLOMO") — no siempre coincide 1:1 con los 18 colores ANT, VehicleColorPicker ya resuelve el más cercano. */
+    color?: string;
+    /** String, no number (ej. "2020") — la respuesta real lo trae así. */
+    anio?: string;
+    /** String con decimales (ej. "14551.0000") — "precio de venta" oficial para la tolerancia ±15% (confirmado por Danilo, no un supuesto nuestro). */
+    precioventa?: string;
     marca: string;
     modelo: string;
     cod_marca: string;

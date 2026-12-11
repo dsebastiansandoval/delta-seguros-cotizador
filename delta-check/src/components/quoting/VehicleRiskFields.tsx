@@ -63,6 +63,7 @@ export function VehicleRiskFields({
   const modelRef = useRef<HTMLInputElement>(null);
   const yearRef = useRef<HTMLInputElement>(null);
   const colorRef = useRef<HTMLInputElement>(null);
+  const commercialValueRef = useRef<HTMLInputElement>(null);
   const bodyTypeRef = useRef<HTMLSelectElement>(null);
   const provinceRef = useRef<HTMLSelectElement>(null);
   const modelDatalistRef = useRef<HTMLDataListElement>(null);
@@ -97,6 +98,9 @@ export function VehicleRiskFields({
     enabled: showEquisuizaLookup,
     brandRef,
     modelRef,
+    yearRef,
+    colorRef,
+    commercialValueRef,
     onResolved: (codes) => {
       setEquisuizaCodMarca(codes.codMarca);
       setEquisuizaCodModeloBase(codes.codModeloBase);
@@ -202,7 +206,7 @@ export function VehicleRiskFields({
         <datalist ref={modelDatalistRef} id={modelListId} />
         {vehicleLocked && (
           <button type="button" onClick={correctVehicle} className="self-start text-xs text-link underline">
-            Marca/Modelo confirmados por API — Corregir
+            Marca/Modelo confirmados — Clic para modificar
           </button>
         )}
         {aigVehicleLookup.message && (
@@ -224,6 +228,7 @@ export function VehicleRiskFields({
           ref={yearRef}
           name={`year${suffix}`}
           type="number"
+          readOnly={vehicleLocked}
           defaultValue={initialValue?.year ?? new Date().getFullYear()}
           className="rounded-lg border border-border bg-background px-3 py-2"
         />
@@ -262,11 +267,12 @@ export function VehicleRiskFields({
         </label>
       )}
 
-      <VehicleColorPicker name={`color${suffix}`} initialValue={initialValue?.color} colorRef={colorRef} />
+      <VehicleColorPicker name={`color${suffix}`} initialValue={initialValue?.color} colorRef={colorRef} disabled={vehicleLocked} />
 
       <label className="flex flex-col gap-1 text-sm">
         Valor comercial (USD)
         <input
+          ref={commercialValueRef}
           name={`commercialValueDollars${suffix}`}
           type="number"
           step="0.01"
