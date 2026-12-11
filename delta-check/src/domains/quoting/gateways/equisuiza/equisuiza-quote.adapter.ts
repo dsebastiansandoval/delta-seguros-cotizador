@@ -18,7 +18,14 @@ import type {
   EquisuizaVehicleInfoResponse,
 } from "./equisuiza.types";
 
-const TIMEOUT_MS = 10_000;
+/**
+ * 10s daba timeout real contra staging en "b) Listas Negras" (2026-12-11,
+ * cliente real) — mismo patrón de lentitud ocasional ya visto en "f) Cálculo
+ * de Tasa" (ver `RATE_TIMEOUT_MS`), así que se le da el mismo margen a todo
+ * el resto de la cadena en vez de ir subiéndolo paso por paso cada vez que
+ * aparezca en uno distinto.
+ */
+const TIMEOUT_MS = 20_000;
 
 /**
  * Sin confirmar — es el valor del ejemplo del Postman (nunca verificado

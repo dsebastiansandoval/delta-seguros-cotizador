@@ -157,8 +157,14 @@ function ApiFetchButton({ quoteId, code }: { quoteId: string; code: string }) {
         type="button"
         onClick={handleClick}
         disabled={pending}
-        className="rounded-md border border-border px-2 py-1 text-[11px] font-semibold disabled:opacity-60"
+        className="flex items-center justify-center gap-1.5 rounded-md border border-border px-2 py-1 text-[11px] font-semibold disabled:opacity-60"
       >
+        {pending && (
+          <span
+            aria-hidden
+            className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+          />
+        )}
         {pending ? "Cotizando…" : config.label}
       </button>
       {state?.ok === true && (
