@@ -699,7 +699,7 @@ export function NuevaCotizacionForm({
               />
               {equisuizaClientInfoLocked && (
                 <button type="button" onClick={correctEquisuizaClientInfo} className="self-start text-xs text-link underline">
-                  Nombres/Apellidos/Fecha de nacimiento/Ciudad/Dirección confirmados por Equisuiza — Corregir
+                  Información personal confirmada por Equisuiza — Clic para modificar
                 </button>
               )}
             </label>
