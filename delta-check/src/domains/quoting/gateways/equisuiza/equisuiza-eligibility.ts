@@ -24,7 +24,8 @@ import type { EquisuizaQuoteRequest } from "./equisuiza.types";
 
 const MAX_VEHICLE_VALUE_CENTS = 150_000 * 100;
 const MAX_VEHICLE_AGE_YEARS = 12;
-const VALUE_TOLERANCE = 0.15;
+/** Exportada: el adaptador la reusa para la comprobación real contra `preciopromedio` (ver equisuiza-quote.adapter.ts). */
+export const VALUE_TOLERANCE = 0.15;
 const MAX_EXTRAS_RATIO = 0.2;
 export const MIN_PREMIUM_CENTS = 400 * 100;
 

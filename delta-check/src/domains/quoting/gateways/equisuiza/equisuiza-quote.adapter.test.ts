@@ -126,7 +126,7 @@ describe("EquisuizaQuoteAdapter", () => {
     const result = await new EquisuizaQuoteAdapter().quote(
       baseRequest({
         client: { ...baseRequest().client, cachedCodEstadoCivil: 2 },
-        vehicle: { ...baseRequest().vehicle, cachedCatalogCodes: { codMarca: "377", codModeloBase: "892" } },
+        vehicle: { ...baseRequest().vehicle, cachedCatalogCodes: { codMarca: "377", codModeloBase: "892", codTipo: "77" } },
       }),
     );
     expect(result).toMatchObject({ status: "QUOTED" });
@@ -175,6 +175,43 @@ describe("EquisuizaQuoteAdapter", () => {
     const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
     expect(result).toMatchObject({ status: "ERROR", step: "vehicleInfo" });
     if (result.status === "ERROR") expect(result.message).toContain("catálogo");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("bloquea vehículos pesados/motos (cod_tipo fuera de los 6 permitidos) antes de llamar Riesgo", async () => {
+    queue(
+      CLIENT_INFO_OK,
+      BLACKLIST_CLEAR,
+      ACTIVE_POLICY_OK,
+      jsonResponse(200, {
+        data: { placa: "GBP5308", marca: "HINO", modelo: "CAMION", cod_marca: "386", cod_modelo: "186", cod_tipo: "84" },
+        codigo: 200,
+        mensaje: "Success",
+      }),
+    );
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "INELIGIBLE" });
+    if (result.status === "INELIGIBLE") expect(result.reason).toContain("pesado o moto");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("bloquea por tolerancia ±15% real contra preciopromedio, aunque pase el filtro previo de commercialValueCents", async () => {
+    queue(
+      CLIENT_INFO_OK,
+      BLACKLIST_CLEAR,
+      ACTIVE_POLICY_OK,
+      jsonResponse(200, {
+        data: { placa: "PBX1234", marca: "TOYOTA", modelo: "YARIS", cod_marca: "377", cod_modelo: "892", cod_tipo: "77", preciopromedio: "10000.0000" },
+        codigo: 200,
+        mensaje: "Success",
+      }),
+    );
+    // baseRequest(): commercialValueCents = insuredValueCents = $20,000 — pasa
+    // el chequeo pre-flight (contra sí mismo), pero preciopromedio real es
+    // $10,000 (±15% = $8,500-$11,500) — debe bloquear igual.
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "INELIGIBLE" });
+    if (result.status === "INELIGIBLE") expect(result.reason).toContain("precio promedio");
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
@@ -288,11 +325,12 @@ describe("EquisuizaQuoteAdapter", () => {
 
 /**
  * `lookupEquisuizaVehicleCatalog` — prellenado suelto de "Nueva cotización"
- * (ver useEquisuizaVehicleLookup.ts). Cubre que `color`/`anio`/`precioventa`
- * (la respuesta real trae más campos de los que solo marca/modelo/catálogo)
- * se extraigan — `precioventa`, no `preciopromedio`/`preciominimo`/
- * `preciomaximo`/`valoravaluo`, es la referencia que Danilo confirmó para la
- * tolerancia ±15% (ver nota en equisuiza.types.ts).
+ * (ver useEquisuizaVehicleLookup.ts). Cubre que `color`/`anio`/
+ * `preciopromedio`/`cod_tipo` (la respuesta real trae más campos de los que
+ * solo marca/modelo/catálogo) se extraigan — `preciopromedio`, no
+ * `precioventa`/`preciominimo`/`preciomaximo`/`valoravaluo`, es la
+ * referencia real que usa el portal de Equisuiza para la tolerancia ±15%
+ * (confirmado 2026-12-11 contra capturas reales, ver nota en equisuiza.types.ts).
  */
 describe("lookupEquisuizaVehicleCatalog", () => {
   const originalKey = env.EQUISUIZA_SUBSCRIPTION_KEY;
@@ -322,7 +360,7 @@ describe("lookupEquisuizaVehicleCatalog", () => {
           cod_tipo: "77",
           color: "PLOMO",
           anio: "2020",
-          precioventa: "14551.0000",
+          preciopromedio: "14551.0000",
         },
         codigo: 200,
         mensaje: "Success",
@@ -335,10 +373,12 @@ describe("lookupEquisuizaVehicleCatalog", () => {
       modelo: "301",
       codMarca: "377",
       codModeloBase: "892",
+      codTipo: "77",
       color: "PLOMO",
       year: 2020,
       // $14.551 → $14.500 — redondeado hacia abajo a la centena (ver roundDownToNearestHundredDollars).
       suggestedCommercialValueCents: 1_450_000,
+      precioPromedioCents: 1_455_100,
     });
   });
 
@@ -357,9 +397,11 @@ describe("lookupEquisuizaVehicleCatalog", () => {
       modelo: "YARIS",
       codMarca: "377",
       codModeloBase: "892",
+      codTipo: "77",
       color: null,
       year: null,
       suggestedCommercialValueCents: null,
+      precioPromedioCents: null,
     });
   });
 

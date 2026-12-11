@@ -34,6 +34,8 @@ type RiskRow = {
   commercialValueCents: number;
   equisuizaCodMarca: string | null;
   equisuizaCodModeloBase: string | null;
+  equisuizaCodTipo: string | null;
+  equisuizaPrecioPromedioCents: number | null;
 };
 
 function resultMessage(result: EquisuizaQuoteResult): string | undefined {
@@ -90,6 +92,8 @@ export const equisuizaQuoteSyncService = {
         commercialValueCents: vehicles.commercialValueCents,
         equisuizaCodMarca: vehicles.equisuizaCodMarca,
         equisuizaCodModeloBase: vehicles.equisuizaCodModeloBase,
+        equisuizaCodTipo: vehicles.equisuizaCodTipo,
+        equisuizaPrecioPromedioCents: vehicles.equisuizaPrecioPromedioCents,
       })
       .from(quoteRisks)
       .innerJoin(vehicles, eq(vehicles.id, quoteRisks.vehicleId))
@@ -127,11 +131,10 @@ export const equisuizaQuoteSyncService = {
       );
 
     const results = await Promise.all(
-      risks.map(async (risk): Promise<{ result: EquisuizaSyncRiskResult; blacklisted: boolean }> => {
+      risks.map(async (risk): Promise<{ result: EquisuizaSyncRiskResult }> => {
         if (!risk.vehicleType) {
           return {
             result: { riskNumber: risk.riskNumber, status: "INELIGIBLE", message: "Falta el tipo de carrocería del vehículo (lo exige Equisuiza)" },
-            blacklisted: false,
           };
         }
 
@@ -160,8 +163,9 @@ export const equisuizaQuoteSyncService = {
             chassis: risk.chassis,
             cachedCatalogCodes:
               risk.equisuizaCodMarca && risk.equisuizaCodModeloBase
-                ? { codMarca: risk.equisuizaCodMarca, codModeloBase: risk.equisuizaCodModeloBase }
+                ? { codMarca: risk.equisuizaCodMarca, codModeloBase: risk.equisuizaCodModeloBase, codTipo: risk.equisuizaCodTipo }
                 : null,
+            cachedPrecioPromedioCents: risk.equisuizaPrecioPromedioCents,
           },
           commercialValueCents: risk.commercialValueCents,
           insuredValueCents: risk.insuredValueCents ?? 0,
@@ -173,7 +177,6 @@ export const equisuizaQuoteSyncService = {
           const isIneligibleOutcome = result.status === "BLACKLISTED" || result.status === "RISK_BLOCKED" || result.status === "BELOW_MINIMUM_PREMIUM";
           return {
             result: { riskNumber: risk.riskNumber, status: isIneligibleOutcome ? "INELIGIBLE" : result.status, message: resultMessage(result) },
-            blacklisted: result.status === "BLACKLISTED",
           };
         }
 
@@ -181,31 +184,33 @@ export const equisuizaQuoteSyncService = {
         if (!option) {
           return {
             result: { riskNumber: risk.riskNumber, status: "ERROR", message: "No existe la fila de prima para este riesgo (inconsistencia interna)" },
-            blacklisted: false,
           };
         }
 
         await comparisonService.setManualPremium(tx, option.id, result.netPremiumCents, { source: "API", rawResponse: result.raw });
-        return { result: { riskNumber: risk.riskNumber, status: "QUOTED" }, blacklisted: false };
+        return { result: { riskNumber: risk.riskNumber, status: "QUOTED" } };
       }),
     );
 
     const riskResults = results.map((r) => r.result);
-    // Cliente en listas negras (compliance) — bloquea la aseguradora para
-    // TODA la cotización, no solo este riesgo: es un dato del cliente, igual
-    // para cualquier vehículo que se le cotice. Server-side, no un simple
-    // checkbox: `saveConfiguration` (offer.service.ts) también lo hace valer.
-    const anyBlacklisted = results.some((r) => r.blacklisted);
     const anyQuoted = riskResults.some((r) => r.status === "QUOTED");
+    // Si Equisuiza no pudo cotizar TODOS los riesgos de la cotización (lista
+    // negra, semáforo, tipo de vehículo no permitido, etc.), se oculta la
+    // columna completa en vez de mezclar precios parciales con mensajes de
+    // error (pedido del equipo de Equisuiza, reunión 2026-12-11) —
+    // `saveConfiguration` (offer.service.ts) también lo hace valer server-side.
+    const allQuoted = riskResults.length > 0 && riskResults.every((r) => r.status === "QUOTED");
+    const apiBlockReason = allQuoted ? null : (riskResults.find((r) => r.message)?.message ?? "Equisuiza no pudo cotizar todos los riesgos");
     await tx
       .update(quoteInsurerSettings)
       .set({
-        blacklisted: anyBlacklisted,
-        // Listas negras manda por sobre lo que el agente ya tenía marcado;
-        // fuera de eso, solo se toca `included` para prenderlo al cotizar
-        // (igual que antes) — nunca se apaga solo porque esta corrida no
-        // cotizó nada (el agente pudo haberlo dejado marcado a mano).
-        ...(anyBlacklisted ? { included: false } : anyQuoted ? { included: true } : {}),
+        apiBlocked: !allQuoted,
+        apiBlockReason,
+        // Fuera de bloquear, solo se toca `included` para prenderlo al
+        // cotizar completo (igual que antes) — nunca se apaga solo porque
+        // esta corrida no cotizó nada (el agente pudo haberlo dejado
+        // marcado a mano antes de intentar).
+        ...(allQuoted ? { included: true } : {}),
       })
       .where(and(eq(quoteInsurerSettings.quoteId, quoteId), eq(quoteInsurerSettings.insurerId, insurer.id)));
 

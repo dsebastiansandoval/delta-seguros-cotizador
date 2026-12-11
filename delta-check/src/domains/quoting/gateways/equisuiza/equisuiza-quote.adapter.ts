@@ -1,5 +1,6 @@
 import { env } from "@/lib/env";
-import { checkEquisuizaEligibility, MIN_PREMIUM_CENTS } from "./equisuiza-eligibility";
+import { EQUISUIZA_VEHICLE_TYPE_CODE } from "@/domains/catalog/vehicle-types";
+import { checkEquisuizaEligibility, MIN_PREMIUM_CENTS, VALUE_TOLERANCE } from "./equisuiza-eligibility";
 import {
   buildActivePolicyQuery,
   buildBlacklistRequest,
@@ -50,6 +51,16 @@ const DEFAULT_COD_ESTADO_CIVIL = 1;
  * no porque se espere usarlo.
  */
 const RATE_TIMEOUT_MS = 20_000;
+
+/**
+ * `cod_tipo` reales que acepta Equisuiza para cotizar por API — exactamente
+ * los códigos de `EQUISUIZA_VEHICLE_TYPE_CODE` (nuestros 6 tipos). Cualquier
+ * otro código (confirmado contra staging: un camión real da "84", que no es
+ * ninguno de los 6) es un vehículo pesado o una moto — Equisuiza no los
+ * cotiza, sin importar qué haya elegido el agente en nuestro selector de 6
+ * opciones (ninguna de ellas es la correcta para ese vehículo).
+ */
+const ALLOWED_EQUISUIZA_COD_TIPO = new Set(Object.values(EQUISUIZA_VEHICLE_TYPE_CODE).map(String));
 
 /**
  * Cliente HTTP mínimo contra el API Manager de Equisuiza — mismo patrón de
@@ -154,18 +165,25 @@ function parseRiskResponse(raw: unknown): EquisuizaRiskResponse | null {
  * (placa no registrada en el sistema de Equisuiza) significa que no hay con
  * qué calcular la tasa para este vehículo.
  */
-function parseVehicleInfoResponse(raw: unknown): { codMarca: string; codModeloBase: string } | null {
+function parseVehicleInfoResponse(
+  raw: unknown,
+): { codMarca: string; codModeloBase: string; codTipo: string | null; precioPromedioCents: number | null } | null {
   if (typeof raw !== "object" || raw === null) return null;
   const response = raw as EquisuizaVehicleInfoResponse;
   if (response.codigo !== 200 || !response.data) return null;
-  const { cod_marca: codMarca, cod_modelo: codModelo, cod_submodelo: codSubmodelo } = response.data;
+  const { cod_marca: codMarca, cod_modelo: codModelo, cod_submodelo: codSubmodelo, cod_tipo: codTipo, preciopromedio } = response.data;
   // CodModeloBase (f) Cálculo de Tasa) es el SUBMODELO, no el modelo — confirmado
   // 2026-12-11 (plato real: cod_modelo "892" vs. cod_submodelo "229", son
   // catálogos distintos). Si por algún vehículo viejo no viene cod_submodelo,
   // se cae a cod_modelo antes que fallar el catálogo entero.
   const codModeloBase = codSubmodelo ?? codModelo;
   if (typeof codMarca !== "string" || typeof codModeloBase !== "string") return null;
-  return { codMarca, codModeloBase };
+  return {
+    codMarca,
+    codModeloBase,
+    codTipo: typeof codTipo === "string" ? codTipo : null,
+    precioPromedioCents: parseEquisuizaMoneyCents(preciopromedio),
+  };
 }
 
 /** "14551.0000" → 1455100 centavos. `null` si no viene o no es un número válido (ver nota de `precioventa` en equisuiza.types.ts). */
@@ -329,7 +347,10 @@ export class EquisuizaQuoteAdapter {
     });
     raw.activePolicy = activePolicy.ok ? activePolicy.data : { error: activePolicy.message };
 
-    let catalogCodes = input.vehicle.cachedCatalogCodes;
+    let catalogCodes: { codMarca: string; codModeloBase: string; codTipo: string | null; precioPromedioCents: number | null } | null =
+      input.vehicle.cachedCatalogCodes
+        ? { ...input.vehicle.cachedCatalogCodes, precioPromedioCents: input.vehicle.cachedPrecioPromedioCents ?? null }
+        : null;
     if (!catalogCodes) {
       const vehicleInfo = await callEquisuiza("/api/v1.1/gestionproductos/objetoasegurable/vehiculo/datosVehiculo", {
         method: "GET",
@@ -345,6 +366,29 @@ export class EquisuizaQuoteAdapter {
           message: "Equisuiza no tiene datos de catálogo (marca/modelo) registrados para esta placa",
           raw,
         };
+      }
+    }
+
+    // Vehículo pesado/moto — Equisuiza no los cotiza, sin importar qué tipo
+    // de los 6 eligió el agente (ver ALLOWED_EQUISUIZA_COD_TIPO). Se corta
+    // acá, antes de gastar la llamada de Riesgo/Tasa.
+    if (catalogCodes.codTipo && !ALLOWED_EQUISUIZA_COD_TIPO.has(catalogCodes.codTipo)) {
+      return {
+        status: "INELIGIBLE",
+        reason: "Equisuiza no cotiza este tipo de vehículo (pesado o moto, fuera de los tipos permitidos)",
+      };
+    }
+
+    // Tolerancia ±15% real — contra `preciopromedio` de Equisuiza, no contra
+    // el "Valor comercial" que el agente pudo haber editado en pantalla (ver
+    // nota de `preciopromedio` en equisuiza.types.ts). El chequeo de
+    // `checkEquisuizaEligibility` de arriba sigue sirviendo de filtro rápido
+    // previo (antes de llamar nada), este es el que manda cuando ya se sabe.
+    if (catalogCodes.precioPromedioCents) {
+      const minAllowed = catalogCodes.precioPromedioCents * (1 - VALUE_TOLERANCE);
+      const maxAllowed = catalogCodes.precioPromedioCents * (1 + VALUE_TOLERANCE);
+      if (input.insuredValueCents < minAllowed || input.insuredValueCents > maxAllowed) {
+        return { status: "INELIGIBLE", reason: "Suma asegurada fuera del ±15% del precio promedio de Equisuiza para este vehículo" };
       }
     }
 
@@ -428,9 +472,11 @@ export async function lookupEquisuizaVehicleCatalog(plate: string): Promise<
     modelo: string;
     codMarca: string;
     codModeloBase: string;
+    codTipo: string | null;
     color: string | null;
     year: number | null;
     suggestedCommercialValueCents: number | null;
+    precioPromedioCents: number | null;
   }>
 > {
   if (!env.EQUISUIZA_SUBSCRIPTION_KEY) return { status: "NOT_CONFIGURED" };
@@ -453,9 +499,12 @@ export async function lookupEquisuizaVehicleCatalog(plate: string): Promise<
     modelo: data.modelo,
     codMarca: codes.codMarca,
     codModeloBase: codes.codModeloBase,
+    codTipo: codes.codTipo,
     color: data.color ?? null,
     year: Number.isFinite(year) ? year : null,
-    suggestedCommercialValueCents: roundDownToNearestHundredDollars(parseEquisuizaMoneyCents(data.precioventa)),
+    // `preciopromedio`, no `precioventa` — ver nota en equisuiza.types.ts.
+    suggestedCommercialValueCents: roundDownToNearestHundredDollars(codes.precioPromedioCents),
+    precioPromedioCents: codes.precioPromedioCents,
   };
 }
 

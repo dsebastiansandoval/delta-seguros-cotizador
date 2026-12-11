@@ -23,6 +23,7 @@ export function usePlateLookup({
   colorRef,
   bodyTypeRef,
   provinceRef,
+  skipVehicleFields,
   onFound,
 }: {
   brandRef: RefObject<HTMLInputElement | null>;
@@ -31,6 +32,15 @@ export function usePlateLookup({
   colorRef?: RefObject<HTMLInputElement | null>;
   bodyTypeRef?: RefObject<HTMLSelectElement | null>;
   provinceRef?: RefObject<HTMLSelectElement | null>;
+  /**
+   * Se consulta recién cuando la respuesta de Ecuador/ANT llega (no al
+   * dispararla) — si da `true`, Equisuiza ya validó y bloqueó Marca/Modelo/
+   * Año/Color para esta placa (ver useEquisuizaVehicleLookup.ts) y Ecuador
+   * NO debe sobrescribirlos (Provincia/Tipo de carrocería, que son campos
+   * propios nuestros y no vienen de Equisuiza, se completan igual). Equisuiza
+   * siempre manda sin importar el orden de respuesta de las dos llamadas.
+   */
+  skipVehicleFields?: () => boolean;
   /**
    * Se completa Marca/Modelo escribiendo el `.value` del ref directo, sin
    * pasar por un `<input>` real — el navegador nunca dispara su propio
@@ -61,17 +71,24 @@ export function usePlateLookup({
         lastLookedUp.current = value;
 
         if (result.status === "FOUND") {
-          if (brandRef.current) brandRef.current.value = result.brand;
-          if (modelRef.current) modelRef.current.value = result.model;
-          if (yearRef.current) yearRef.current.value = String(result.year);
-          if (colorRef?.current && result.color) {
-            colorRef.current.value = result.color;
-            colorRef.current.dispatchEvent(new Event("input", { bubbles: true }));
+          // Caso borde: Equisuiza respondió ANTES que Ecuador y ya validó/
+          // bloqueó estos campos — Equisuiza siempre manda, Ecuador no
+          // sobrescribe (ver nota de skipVehicleFields arriba).
+          if (!skipVehicleFields?.()) {
+            if (brandRef.current) brandRef.current.value = result.brand;
+            if (modelRef.current) modelRef.current.value = result.model;
+            if (yearRef.current) yearRef.current.value = String(result.year);
+            if (colorRef?.current && result.color) {
+              colorRef.current.value = result.color;
+              colorRef.current.dispatchEvent(new Event("input", { bubbles: true }));
+            }
           }
           // EcuadorAPI solo distingue LIVIANO/PICKUP (ver inferBodyType en el
           // adaptador) — no alcanza para saber cuál de los 5 subtipos LIVIANO
           // (Hatchback/Sedán/Coupé/Station Wagon/Jeep) es. Solo se autocompleta
           // cuando sí está seguro de que es Pickup; el resto lo elige el agente.
+          // Provincia/Tipo de carrocería son campos propios nuestros (no de
+          // Equisuiza), se completan sin importar el bloqueo de arriba.
           if (bodyTypeRef?.current && result.bodyType === "PICKUP") bodyTypeRef.current.value = "PICKUP";
           setMessage({ kind: "ok", text: `Encontrado: ${result.brand} ${result.model} ${result.year}` });
           onFound?.();

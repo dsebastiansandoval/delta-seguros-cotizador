@@ -143,13 +143,20 @@ export async function lookupEquisuizaVehicleByPlate(plate: string): Promise<
     modelo: string;
     codMarca: string;
     codModeloBase: string;
+    codTipo: string | null;
     color: string | null;
     year: number | null;
     suggestedCommercialValueCents: number | null;
+    precioPromedioCents: number | null;
   }>
 > {
   const session = await requirePermission("quote:create");
   await rateLimit(`lookup:${session.userId}`, { limit: 20, window: "1 m" });
+  // Tope de volumen por día, además del de por minuto — el patrón real de
+  // abuso que le preocupa a Equisuiza (correo nov-2026: un broker fue
+  // sorprendido scrapeando) es muchas placas/cédulas DISTINTAS en un día,
+  // no ráfagas en un minuto.
+  await rateLimit(`equisuiza-daily:${session.userId}`, { limit: 150, window: "24 h" });
 
   const result = await lookupEquisuizaVehicleCatalog(plate);
 
@@ -224,6 +231,7 @@ export async function lookupEquisuizaClientByDocument(documentNumber: string): P
 > {
   const session = await requirePermission("client:read_pii");
   await rateLimit(`lookup:${session.userId}`, { limit: 20, window: "1 m" });
+  await rateLimit(`equisuiza-daily:${session.userId}`, { limit: 150, window: "24 h" });
 
   const result = await lookupEquisuizaClientInfo(documentNumber);
 

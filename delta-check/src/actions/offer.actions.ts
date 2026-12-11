@@ -173,6 +173,7 @@ export async function fetchEquisuizaQuote(
   const session = await requirePermission("quote:create");
   requireBranch(session, "AUTOS");
   await rateLimit(`equisuiza-quote:${session.userId}`, { limit: 10, window: "1 m" });
+  await rateLimit(`equisuiza-daily:${session.userId}`, { limit: 150, window: "24 h" });
 
   const quoteId = uuid.safeParse(formData.get("quoteId"));
   if (!quoteId.success) return { ok: false, errors: { form: ["Cotización inválida"] } };

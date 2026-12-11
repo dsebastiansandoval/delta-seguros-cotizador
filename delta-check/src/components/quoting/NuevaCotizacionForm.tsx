@@ -68,6 +68,8 @@ export type EditAutoQuoteData = {
     province: string | null;
     equisuizaCodMarca: string | null;
     equisuizaCodModeloBase: string | null;
+    equisuizaCodTipo: string | null;
+    equisuizaPrecioPromedioCents: number | null;
     aigMarCodigoCore: number | null;
     aigModCodigoCore: number | null;
     aigCodTipoVehiculo: number | null;
@@ -167,6 +169,9 @@ export function NuevaCotizacionForm({
     colorRef,
     bodyTypeRef,
     provinceRef: vehicleProvinceRef,
+    // Equisuiza siempre manda sobre Ecuador/ANT, sin importar el orden de
+    // respuesta — ver nota en usePlateLookup.ts.
+    skipVehicleFields: () => vehicle1Locked,
     // EcuadorAPI también puede dejar Marca/Modelo listos para homologar
     // contra AIG sin que el agente llegue a tocar esos campos — ver
     // onFound en usePlateLookup.ts.
@@ -211,6 +216,34 @@ export function NuevaCotizacionForm({
   );
   const [equisuizaCodMarca, setEquisuizaCodMarca] = useState(editQuote?.risks[0]?.equisuizaCodMarca ?? "");
   const [equisuizaCodModeloBase, setEquisuizaCodModeloBase] = useState(editQuote?.risks[0]?.equisuizaCodModeloBase ?? "");
+  const [equisuizaCodTipo, setEquisuizaCodTipo] = useState(editQuote?.risks[0]?.equisuizaCodTipo ?? "");
+  const [equisuizaPrecioPromedioCents, setEquisuizaPrecioPromedioCents] = useState<number | "">(
+    editQuote?.risks[0]?.equisuizaPrecioPromedioCents ?? "",
+  );
+  const [commercialValueWarning, setCommercialValueWarning] = useState<string | null>(null);
+  // Aviso temprano (no bloquea el submit, eso lo hace el adaptador
+  // server-side): si SESA participa y ya se conoce el `preciopromedio` real
+  // de Equisuiza, avisa si "Valor comercial" se sale del ±15% — ver nota en
+  // equisuiza-eligibility.ts. Recibe `refCents` explícito (no el estado) para
+  // poder llamarse justo después de `setEquisuizaPrecioPromedioCents`, antes
+  // de que React vuelva a renderizar con el valor nuevo.
+  function checkCommercialValueTolerance(dollarsText: string, refCents: number | "") {
+    if (!showClientLocationFields || !refCents) {
+      setCommercialValueWarning(null);
+      return;
+    }
+    const dollars = Number(dollarsText);
+    if (!Number.isFinite(dollars) || dollars <= 0) {
+      setCommercialValueWarning(null);
+      return;
+    }
+    const refDollars = refCents / 100;
+    setCommercialValueWarning(
+      dollars < refDollars * 0.85 || dollars > refDollars * 1.15
+        ? `Fuera del ±15% del precio promedio de Equisuiza ($${refDollars.toLocaleString("en-US", { maximumFractionDigits: 0 })}) — podría no cotizar este riesgo`
+        : null,
+    );
+  }
   const [aigMarCodigoCore, setAigMarCodigoCore] = useState(editQuote?.risks[0]?.aigMarCodigoCore ?? "");
   const [aigModCodigoCore, setAigModCodigoCore] = useState(editQuote?.risks[0]?.aigModCodigoCore ?? "");
   const [aigCodTipoVehiculo, setAigCodTipoVehiculo] = useState(editQuote?.risks[0]?.aigCodTipoVehiculo ?? "");
@@ -230,8 +263,13 @@ export function NuevaCotizacionForm({
     onResolved: (codes) => {
       setEquisuizaCodMarca(codes.codMarca);
       setEquisuizaCodModeloBase(codes.codModeloBase);
+      setEquisuizaCodTipo(codes.codTipo ?? "");
+      setEquisuizaPrecioPromedioCents(codes.precioPromedioCents ?? "");
       setVehicle1Locked(true);
       aigVehicleLookup1.onBlur();
+      // El agente puede haber escrito "Valor comercial" antes de que
+      // Equisuiza resolviera la placa — revalida con el valor real.
+      if (commercialValueRef.current) checkCommercialValueTolerance(commercialValueRef.current.value, codes.precioPromedioCents ?? "");
     },
   });
   const aigVehicleLookup1 = useAigVehicleLookup({
@@ -309,6 +347,8 @@ export function NuevaCotizacionForm({
     aigVehicleLookup1.reset();
     setEquisuizaCodMarca("");
     setEquisuizaCodModeloBase("");
+    setEquisuizaCodTipo("");
+    setEquisuizaPrecioPromedioCents("");
     setAigMarCodigoCore("");
     setAigModCodigoCore("");
     setAigCodTipoVehiculo("");
@@ -858,6 +898,20 @@ export function NuevaCotizacionForm({
                 Marca/Modelo confirmados — Clic para modificar
               </button>
             )}
+            {equisuizaVehicleLookup1.pending && (
+              <p className="flex items-center gap-1.5 text-xs text-muted">
+                <span aria-hidden className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                Validando con Equisuiza…
+              </p>
+            )}
+            {!equisuizaVehicleLookup1.pending && equisuizaVehicleLookup1.confirmed && (
+              <p className="flex items-center gap-1 text-xs font-semibold text-good">
+                <span aria-hidden className="animate-[pop_0.3s_ease-out]">
+                  ✓
+                </span>
+                Válido para Equisuiza
+              </p>
+            )}
             {aigVehicleLookup1.message && (
               <p className={`text-xs ${aigVehicleLookup1.message.kind === "ok" ? "text-green-700" : "text-amber-700"}`}>
                 {aigVehicleLookup1.message.text}
@@ -865,6 +919,8 @@ export function NuevaCotizacionForm({
             )}
             <input type="hidden" name="equisuizaCodMarca1" value={equisuizaCodMarca} readOnly />
             <input type="hidden" name="equisuizaCodModeloBase1" value={equisuizaCodModeloBase} readOnly />
+            <input type="hidden" name="equisuizaCodTipo1" value={equisuizaCodTipo} readOnly />
+            <input type="hidden" name="equisuizaPrecioPromedioCents1" value={equisuizaPrecioPromedioCents} readOnly />
             <input type="hidden" name="aigMarCodigoCore1" value={aigMarCodigoCore} readOnly />
             <input type="hidden" name="aigModCodigoCore1" value={aigModCodigoCore} readOnly />
             <input type="hidden" name="aigCodTipoVehiculo1" value={aigCodTipoVehiculo} readOnly />
@@ -928,9 +984,11 @@ export function NuevaCotizacionForm({
               step="0.01"
               required
               defaultValue={editQuote?.risks[0]?.commercialValueDollars ?? undefined}
+              onChange={(e) => checkCommercialValueTolerance(e.target.value, equisuizaPrecioPromedioCents)}
               className="rounded-lg border border-border bg-surface px-3 py-2"
             />
             <FieldError errors={errors} name="commercialValueDollars1" />
+            {commercialValueWarning && <p className="text-xs text-amber-700">{commercialValueWarning}</p>}
           </label>
 
           <div className="flex items-end">

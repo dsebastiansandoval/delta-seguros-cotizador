@@ -14,10 +14,17 @@ const PLATE_FORMAT = /^[A-Za-z]{2,3}[\s-]?\d{3,4}$/;
  * el catálogo cacheado vía `onResolved` (estado de React, no refs — ver nota
  * abajo) — `reset()` lo deshace para un botón "Corregir".
  *
- * `valoravaluo` de la misma respuesta SOLO sugiere Valor comercial (si el
+ * `preciopromedio` de la misma respuesta SOLO sugiere Valor comercial (si el
  * campo está vacío) — nunca lo bloquea, a diferencia de Marca/Modelo/Año/
- * Color: alimenta la tolerancia ±15% de Equisuiza y el agente puede tener
- * un criterio distinto (ver nota en equisuiza-quote.adapter.ts).
+ * Color: alimenta la tolerancia ±15% real de Equisuiza (ver nota en
+ * equisuiza-quote.adapter.ts) y el agente puede tener un criterio distinto.
+ *
+ * UX (idea de David, 2026-12-11): la API genérica de Ecuador/ANT
+ * (usePlateLookup.ts) rellena Marca/Modelo/Año/Color apenas responde, como
+ * preview instantáneo — Equisuiza SIEMPRE manda al final, sin importar el
+ * orden de respuesta: mientras este hook está `pending` se ve "Validando con
+ * Equisuiza…", y al confirmar (`confirmed`) un check animado "Válido para
+ * Equisuiza" reemplaza el preview.
  *
  * IMPORTANTE: los campos ocultos de catálogo (códigos, no los visibles)
  * NO se escriben por ref/DOM directo (`inputRef.current.value = ...`) como
@@ -43,9 +50,10 @@ export function useEquisuizaVehicleLookup({
   colorRef?: RefObject<HTMLInputElement | null>;
   commercialValueRef?: RefObject<HTMLInputElement | null>;
   /** Marca/modelo resueltos van como estado controlado — ver nota arriba. */
-  onResolved: (codes: { codMarca: string; codModeloBase: string }) => void;
+  onResolved: (codes: { codMarca: string; codModeloBase: string; codTipo: string | null; precioPromedioCents: number | null }) => void;
 }) {
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
   const [pending, startTransition] = useTransition();
   const lastLookedUp = useRef<string | null>(null);
 
@@ -55,6 +63,7 @@ export function useEquisuizaVehicleLookup({
     setMessage(null);
     if (!value || !PLATE_FORMAT.test(value)) return;
     if (value === lastLookedUp.current) return;
+    setConfirmed(false);
 
     startTransition(async () => {
       try {
@@ -78,7 +87,13 @@ export function useEquisuizaVehicleLookup({
           }
 
           setMessage({ kind: "ok", text: `Equisuiza reconoce: ${result.marca} ${result.modelo}${suggestedValueText}` });
-          onResolved({ codMarca: result.codMarca, codModeloBase: result.codModeloBase });
+          setConfirmed(true);
+          onResolved({
+            codMarca: result.codMarca,
+            codModeloBase: result.codModeloBase,
+            codTipo: result.codTipo,
+            precioPromedioCents: result.precioPromedioCents,
+          });
         } else if (result.status === "NOT_FOUND") {
           setMessage({ kind: "error", text: "Equisuiza no tiene catálogo para esta placa — completa los datos a mano" });
         } else if (result.status === "ERROR") {
@@ -95,7 +110,8 @@ export function useEquisuizaVehicleLookup({
   function reset() {
     lastLookedUp.current = null;
     setMessage(null);
+    setConfirmed(false);
   }
 
-  return { onBlur, message, pending, reset };
+  return { onBlur, message, pending, confirmed, reset };
 }

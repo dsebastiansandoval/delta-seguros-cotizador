@@ -63,8 +63,9 @@ export type ConfigurationColumn = {
   isApiQuotable: boolean;
   settings: {
     included: boolean;
-    /** Cliente en listas negras de Equisuiza (compliance) — ver equisuiza-quote-sync.service.ts. El agente no puede marcar "Mostrar en oferta" mientras esto sea `true`. */
-    blacklisted: boolean;
+    /** "Obtener planes" no pudo cotizar todos los riesgos (lista negra, semáforo, tipo de vehículo no permitido, etc.) — ver equisuiza-quote-sync.service.ts. El agente no puede marcar "Mostrar en oferta" mientras esto sea `true`. */
+    apiBlocked: boolean;
+    apiBlockReason: string | null;
     coverageType: CoverageType;
     amparoPatrimonial: boolean;
     rcAmountCents: number | null;
@@ -312,7 +313,8 @@ export const offerService = {
           isApiQuotable: API_QUOTE_CODES.has(code),
           settings: {
             included: settings.included,
-            blacklisted: settings.blacklisted,
+            apiBlocked: settings.apiBlocked,
+            apiBlockReason: settings.apiBlockReason,
             coverageType: settings.coverageType,
             amparoPatrimonial: settings.amparoPatrimonial,
             rcAmountCents: effectiveRcAmountCents(profile, options, settings.rcAmountCents),
@@ -356,11 +358,11 @@ export const offerService = {
       assertAllowed(s.partialDeductible, partsCombinations(options), current.partialDeductible, `deducible de ${column.name}`);
       assertAllowed(s.totalLossDeductible, options.totalLossDeductible, current.totalLossDeductible, `pérdida total de ${column.name}`);
 
-      // Compliance, no confiable desde el form: aunque el checkbox llegue
-      // marcado (deshabilitado en la UI, pero nada impide un POST a mano),
-      // un cliente en listas negras de Equisuiza nunca se puede mostrar en
-      // la oferta.
-      const included = current.blacklisted ? false : s.included;
+      // No confiable desde el form: aunque el checkbox llegue marcado
+      // (deshabilitado en la UI, pero nada impide un POST a mano), una
+      // aseguradora que "Obtener planes" no pudo cotizar completa nunca se
+      // puede mostrar en la oferta.
+      const included = current.apiBlocked ? false : s.included;
 
       await tx
         .update(quoteInsurerSettings)
