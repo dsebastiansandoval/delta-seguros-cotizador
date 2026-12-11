@@ -261,9 +261,13 @@ function AnnualGrid({ config }: { config: OfferConfiguration }) {
                 <input
                   type="checkbox"
                   name={`included:${c.insurerId}`}
-                  checked={included.get(c.insurerId) ?? false}
+                  checked={c.settings.blacklisted ? false : (included.get(c.insurerId) ?? false)}
+                  disabled={c.settings.blacklisted}
                   onChange={(e) => setIncluded((prev) => new Map(prev).set(c.insurerId, e.target.checked))}
                 />
+                {c.settings.blacklisted && (
+                  <div className="mt-1 text-[10px] font-semibold text-bad">Cliente en listas negras — bloqueado</div>
+                )}
               </td>
             ))}
           </Row>

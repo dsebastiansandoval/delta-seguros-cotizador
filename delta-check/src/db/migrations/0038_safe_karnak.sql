@@ -1,0 +1,1 @@
+ALTER TABLE "quote_insurer_settings" ADD COLUMN "blacklisted" boolean DEFAULT false NOT NULL;

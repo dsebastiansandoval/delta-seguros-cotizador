@@ -163,6 +163,8 @@ export type EquisuizaVehicleInfoResponse = {
     cod_marca: string;
     cod_modelo: string;
     cod_tipo: string;
+    /** Submodelo — confirmado 2026-12-11 (Danilo): esto es lo que va en `CodModeloBase` de "f) Cálculo de Tasa", NO `cod_modelo` (que es un catálogo distinto, no usado hoy). */
+    cod_submodelo?: string;
     [key: string]: unknown;
   } | null;
   codigo: number;
@@ -241,8 +243,11 @@ export type EquisuizaRiskResponse = {
   } | null;
   logs: string;
   alertas: string;
+  /** Confirmación de que la LLAMADA se procesó bien ("Proceso exitoso") — NO es el veredicto del riesgo, eso es `descripcion`. No usar como mensaje al agente. */
   mensaje: string;
   codigo: number;
+  /** Explicación real para el agente cuando `descripcion` no es VERDE (confirmado 2026-12-11, cliente real con `descripcion: "ROJO"`): "Gracias por cotizar con nosotros. Al momento su solicitud está siendo revisada, por favor comunicarse con su ejecutivo comercial." */
+  str_retorno?: string;
 };
 
 // f) Cálculo de Tasa — POST tasa-comercial

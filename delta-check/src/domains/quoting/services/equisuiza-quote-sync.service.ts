@@ -45,7 +45,7 @@ function resultMessage(result: EquisuizaQuoteResult): string | undefined {
     case "BLACKLISTED":
       return "Cliente en listas negras de Equisuiza (compliance)";
     case "RISK_BLOCKED":
-      return result.message;
+      return `Semáforo de riesgo ${result.semaphore}: ${result.message}`;
     case "BELOW_MINIMUM_PREMIUM":
       return `Prima calculada (USD ${(result.totalPremiumCents / 100).toFixed(2)}) por debajo de la prima mínima de Equisuiza (USD 400)`;
     case "ERROR":
@@ -126,10 +126,13 @@ export const equisuizaQuoteSyncService = {
         ),
       );
 
-    const riskResults = await Promise.all(
-      risks.map(async (risk): Promise<EquisuizaSyncRiskResult> => {
+    const results = await Promise.all(
+      risks.map(async (risk): Promise<{ result: EquisuizaSyncRiskResult; blacklisted: boolean }> => {
         if (!risk.vehicleType) {
-          return { riskNumber: risk.riskNumber, status: "INELIGIBLE", message: "Falta el tipo de carrocería del vehículo (lo exige Equisuiza)" };
+          return {
+            result: { riskNumber: risk.riskNumber, status: "INELIGIBLE", message: "Falta el tipo de carrocería del vehículo (lo exige Equisuiza)" },
+            blacklisted: false,
+          };
         }
 
         const request: EquisuizaQuoteRequest = {
@@ -168,26 +171,43 @@ export const equisuizaQuoteSyncService = {
         const result = await adapter.quote(request);
         if (result.status !== "QUOTED") {
           const isIneligibleOutcome = result.status === "BLACKLISTED" || result.status === "RISK_BLOCKED" || result.status === "BELOW_MINIMUM_PREMIUM";
-          return { riskNumber: risk.riskNumber, status: isIneligibleOutcome ? "INELIGIBLE" : result.status, message: resultMessage(result) };
+          return {
+            result: { riskNumber: risk.riskNumber, status: isIneligibleOutcome ? "INELIGIBLE" : result.status, message: resultMessage(result) },
+            blacklisted: result.status === "BLACKLISTED",
+          };
         }
 
         const option = options.find((o) => o.quoteRiskId === risk.id);
         if (!option) {
-          return { riskNumber: risk.riskNumber, status: "ERROR", message: "No existe la fila de prima para este riesgo (inconsistencia interna)" };
+          return {
+            result: { riskNumber: risk.riskNumber, status: "ERROR", message: "No existe la fila de prima para este riesgo (inconsistencia interna)" },
+            blacklisted: false,
+          };
         }
 
         await comparisonService.setManualPremium(tx, option.id, result.netPremiumCents, { source: "API", rawResponse: result.raw });
-        return { riskNumber: risk.riskNumber, status: "QUOTED" };
+        return { result: { riskNumber: risk.riskNumber, status: "QUOTED" }, blacklisted: false };
       }),
     );
 
+    const riskResults = results.map((r) => r.result);
+    // Cliente en listas negras (compliance) — bloquea la aseguradora para
+    // TODA la cotización, no solo este riesgo: es un dato del cliente, igual
+    // para cualquier vehículo que se le cotice. Server-side, no un simple
+    // checkbox: `saveConfiguration` (offer.service.ts) también lo hace valer.
+    const anyBlacklisted = results.some((r) => r.blacklisted);
     const anyQuoted = riskResults.some((r) => r.status === "QUOTED");
-    if (anyQuoted) {
-      await tx
-        .update(quoteInsurerSettings)
-        .set({ included: true })
-        .where(and(eq(quoteInsurerSettings.quoteId, quoteId), eq(quoteInsurerSettings.insurerId, insurer.id)));
-    }
+    await tx
+      .update(quoteInsurerSettings)
+      .set({
+        blacklisted: anyBlacklisted,
+        // Listas negras manda por sobre lo que el agente ya tenía marcado;
+        // fuera de eso, solo se toca `included` para prenderlo al cotizar
+        // (igual que antes) — nunca se apaga solo porque esta corrida no
+        // cotizó nada (el agente pudo haberlo dejado marcado a mano).
+        ...(anyBlacklisted ? { included: false } : anyQuoted ? { included: true } : {}),
+      })
+      .where(and(eq(quoteInsurerSettings.quoteId, quoteId), eq(quoteInsurerSettings.insurerId, insurer.id)));
 
     return { anyQuoted, risks: riskResults };
   },

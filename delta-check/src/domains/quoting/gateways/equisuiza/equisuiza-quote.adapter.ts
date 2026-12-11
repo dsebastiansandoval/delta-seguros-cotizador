@@ -140,7 +140,12 @@ function parseVehicleInfoResponse(raw: unknown): { codMarca: string; codModeloBa
   if (typeof raw !== "object" || raw === null) return null;
   const response = raw as EquisuizaVehicleInfoResponse;
   if (response.codigo !== 200 || !response.data) return null;
-  const { cod_marca: codMarca, cod_modelo: codModeloBase } = response.data;
+  const { cod_marca: codMarca, cod_modelo: codModelo, cod_submodelo: codSubmodelo } = response.data;
+  // CodModeloBase (f) Cálculo de Tasa) es el SUBMODELO, no el modelo — confirmado
+  // 2026-12-11 (plato real: cod_modelo "892" vs. cod_submodelo "229", son
+  // catálogos distintos). Si por algún vehículo viejo no viene cod_submodelo,
+  // se cae a cod_modelo antes que fallar el catálogo entero.
+  const codModeloBase = codSubmodelo ?? codModelo;
   if (typeof codMarca !== "string" || typeof codModeloBase !== "string") return null;
   return { codMarca, codModeloBase };
 }
@@ -167,16 +172,47 @@ function roundDownToNearestHundredDollars(cents: number | null): number | null {
 
 /**
  * Confirmado contra una respuesta real de staging (2026-12-05, cliente
- * real): trae `cli_cod_est_civil` ya resuelto por Equisuiza para ESE
- * cliente puntual. `null` cuando no lo conocen todavía (cliente nuevo) —
- * el llamador cae a `DEFAULT_COD_ESTADO_CIVIL` en ese caso.
+ * real): trae `cli_cod_est_civil`, `cli_nombre`, `cli_apellido1`,
+ * `cli_apellido2` ya resueltos por Equisuiza para ESE cliente puntual.
+ * `null` cuando no lo conocen todavía (cliente nuevo) — el llamador cae a
+ * los datos de pantalla en ese caso (ver uso en `quote()`).
+ *
+ * Importante (regla de negocio confirmada 2026-12-11): a Listas Negras se
+ * le deben mandar la cédula/nombres/apellidos que **Equisuiza** tiene
+ * registrados para ese documento, no los que el agente escribió en el
+ * formulario — por eso esta función se usa también para armar esa llamada,
+ * no solo para el estado civil.
  */
-function parseClientEstadoCivilCode(raw: unknown): number | null {
+function parseClientInfoData(raw: unknown): {
+  codEstadoCivil: number | null;
+  firstName: string | null;
+  lastName1: string | null;
+  lastName2: string | null;
+  birthDate: string | null;
+  city: string | null;
+  address: string | null;
+} | null {
   if (typeof raw !== "object" || raw === null) return null;
   const response = raw as EquisuizaClientInfoResponse;
   if (response.codigo !== 200 || !response.data) return null;
-  const code = response.data.cli_cod_est_civil;
-  return typeof code === "number" ? code : null;
+  const {
+    cli_cod_est_civil: codEstadoCivil,
+    cli_nombre: firstName,
+    cli_apellido1: lastName1,
+    cli_apellido2: lastName2,
+    cli_fec_nacimiento: birthDate,
+    cli_dir_ciudad: city,
+    cli_dir_detalle: address,
+  } = response.data;
+  return {
+    codEstadoCivil: typeof codEstadoCivil === "number" ? codEstadoCivil : null,
+    firstName: typeof firstName === "string" ? firstName : null,
+    lastName1: typeof lastName1 === "string" ? lastName1 : null,
+    lastName2: typeof lastName2 === "string" ? lastName2 : null,
+    birthDate: typeof birthDate === "string" ? birthDate : null,
+    city: typeof city === "string" ? city : null,
+    address: typeof address === "string" ? address : null,
+  };
 }
 
 /**
@@ -236,19 +272,29 @@ export class EquisuizaQuoteAdapter {
 
     const raw: EquisuizaRawTrace = {};
 
-    let codEstadoCivil = input.client.cachedCodEstadoCivil;
-    if (codEstadoCivil == null) {
-      const clientInfo = await callEquisuiza("/api/v1.1/gestioncliente/mantenimiento/cliente/consultarInformacion", {
-        method: "POST",
-        body: buildClientInfoRequest(input.client.documentNumber),
-      });
-      raw.clientInfo = clientInfo.ok ? clientInfo.data : { error: clientInfo.message };
-      codEstadoCivil = (clientInfo.ok ? parseClientEstadoCivilCode(clientInfo.data) : null) ?? DEFAULT_COD_ESTADO_CIVIL;
-    }
+    // Siempre se consulta (no se salta aunque ya tengamos `cachedCodEstadoCivil`
+    // prellenado): Listas Negras exige mandarle a Equisuiza la cédula/nombres/
+    // apellidos que ELLOS tienen registrados, no los de pantalla — ver
+    // `parseClientInfoData`.
+    const clientInfo = await callEquisuiza("/api/v1.1/gestioncliente/mantenimiento/cliente/consultarInformacion", {
+      method: "POST",
+      body: buildClientInfoRequest(input.client.documentNumber),
+    });
+    raw.clientInfo = clientInfo.ok ? clientInfo.data : { error: clientInfo.message };
+    const clientData = clientInfo.ok ? parseClientInfoData(clientInfo.data) : null;
+    const codEstadoCivil = clientData?.codEstadoCivil ?? input.client.cachedCodEstadoCivil ?? DEFAULT_COD_ESTADO_CIVIL;
 
     const blacklist = await callEquisuiza("/api/v1.1/gestioncliente/mantenimiento/gci/cliente-lista-negra-avanzado", {
       method: "POST",
-      body: buildBlacklistRequest(input),
+      body: buildBlacklistRequest({
+        documentNumber: input.client.documentNumber,
+        // Si Equisuiza no conoce todavía a este cliente (clientData null —
+        // cliente nuevo, nunca cotizado con ellos), no hay nada de ellos que
+        // usar: se cae a lo que el agente escribió en pantalla.
+        firstName: clientData?.firstName ?? input.client.firstName ?? "",
+        lastName1: clientData?.lastName1 ?? input.client.lastName ?? "",
+        lastName2: clientData?.lastName2 ?? "",
+      }),
     });
     if (!blacklist.ok) return { status: "ERROR", step: "blacklist", message: blacklist.message, raw };
     raw.blacklist = blacklist.data;
@@ -286,16 +332,20 @@ export class EquisuizaQuoteAdapter {
 
     const risk = await callEquisuiza("/api/v1/gestionadministrativafinanciera/riesgos/friss/ObtenerScore", {
       method: "POST",
-      body: buildRiskRequest(input),
+      body: buildRiskRequest(input, clientData),
     });
     if (!risk.ok) return { status: "ERROR", step: "risk", message: risk.message, raw };
-    console.log("[equisuiza:debug:risk-raw]", JSON.stringify(risk.data));
     const riskResponse = parseRiskResponse(risk.data);
     if (!riskResponse) return { status: "ERROR", step: "risk", message: "Respuesta de antifraude con formato inesperado", raw };
     raw.risk = riskResponse;
     if (riskResponse.descripcion !== "VERDE") {
       const semaphore = riskResponse.descripcion === "ROJO" ? "ROJO" : "NARANJA";
-      return { status: "RISK_BLOCKED", semaphore, message: riskResponse.mensaje || "Semáforo de riesgo no autoriza continuar", raw };
+      return {
+        status: "RISK_BLOCKED",
+        semaphore,
+        message: riskResponse.str_retorno || "Semáforo de riesgo no autoriza continuar",
+        raw,
+      };
     }
 
     const rate = await callEquisuiza("/api/v1/gestionproductos/poliza/cotizacion/calculo/tasa-comercial", {
@@ -307,10 +357,14 @@ export class EquisuizaQuoteAdapter {
     raw.rate = rate.data;
     const ratePercent = parseRateResponse(rate.data);
     if (ratePercent == null) return { status: "ERROR", step: "rate", message: "Respuesta de tasa comercial con formato inesperado", raw };
+    // "g) Cotización Final" se le manda a Equisuiza redondeada a 4 decimales
+    // (confirmado 2026-12-11) — la respuesta de "f" ya suele venir así
+    // ("0.0470"), pero se redondea igual por si no.
+    const roundedRatePercent = Math.round(ratePercent * 10_000) / 10_000;
 
     const finalPremium = await callEquisuiza("/api/v1/gestionproductos/poliza/cotizacion/calculo/primas", {
       method: "POST",
-      body: buildFinalPremiumRequest(input, ratePercent),
+      body: buildFinalPremiumRequest(input, roundedRatePercent),
     });
     if (!finalPremium.ok) return { status: "ERROR", step: "finalPremium", message: finalPremium.message, raw };
     raw.finalPremium = finalPremium.data;
@@ -324,7 +378,7 @@ export class EquisuizaQuoteAdapter {
       status: "QUOTED",
       netPremiumCents: Math.round(premium.netPremium * 100),
       totalPremiumCents,
-      ratePercent,
+      ratePercent: roundedRatePercent,
       raw,
     };
   }
@@ -429,7 +483,7 @@ export async function lookupEquisuizaClientInfo(documentNumber: string): Promise
   });
   if (!clientInfo.ok) return { status: "ERROR", message: clientInfo.message };
 
-  const codEstadoCivil = parseClientEstadoCivilCode(clientInfo.data);
+  const codEstadoCivil = parseClientInfoData(clientInfo.data)?.codEstadoCivil ?? null;
   if (codEstadoCivil == null) return { status: "NOT_FOUND" };
 
   const data = (clientInfo.data as EquisuizaClientInfoResponse).data!;

@@ -45,15 +45,26 @@ export function buildClientInfoRequest(documentNumber: string): EquisuizaClientI
   };
 }
 
-export function buildBlacklistRequest(input: EquisuizaQuoteRequest): EquisuizaBlacklistRequest {
-  const { firstName, lastName } = input.client;
+/**
+ * Recibe la cédula/nombres/apellidos ya resueltos por el llamador (ver
+ * `EquisuizaQuoteAdapter.quote()`) en vez de un `EquisuizaQuoteRequest`
+ * completo — por regla de negocio (confirmada 2026-12-11), a Listas Negras
+ * se le manda lo que **Equisuiza** tiene registrado para ese documento
+ * (`consultarInformacion`), no lo que el agente escribió en el formulario.
+ */
+export function buildBlacklistRequest(client: {
+  documentNumber: string;
+  firstName: string;
+  lastName1: string;
+  lastName2: string;
+}): EquisuizaBlacklistRequest {
   return {
     sUSERCODE: env.EQUISUIZA_USER_CODE,
-    sDocId: input.client.documentNumber,
-    sNom1: firstName ?? "",
+    sDocId: client.documentNumber,
+    sNom1: client.firstName,
     sNom2: "",
-    sApe1: lastName ?? "",
-    sApe2: "",
+    sApe1: client.lastName1,
+    sApe2: client.lastName2,
     sOrigen: env.EQUISUIZA_ORIGIN_CODE,
     bEnviarEmailCumplimiento: true,
     sTipoTransaccion: "COTIZACION",
@@ -74,9 +85,24 @@ export function buildVehicleInfoQuery(plate: string): EquisuizaVehicleInfoQuery 
   return { codOrigen: env.EQUISUIZA_ORIGIN_CODE, codUsuario: env.EQUISUIZA_USER_CODE, placa: plate };
 }
 
-export function buildRiskRequest(input: EquisuizaQuoteRequest): EquisuizaRiskRequest {
+/**
+ * `apiClient` es lo que devolvió Equisuiza en "a) Información Cliente" para
+ * este documento (ver `parseClientInfoData` en el adaptador) — regla de
+ * negocio confirmada 2026-12-11: "Análisis de Riesgo" se arma con los datos
+ * del cliente que las APIs devolvieron, no los de pantalla. `null` cuando
+ * Equisuiza no conoce todavía a este cliente (nunca cotizado con ellos):
+ * ahí no hay nada de ellos que usar y se cae a `input.client`. Estado
+ * civil/género quedan afuera a propósito — esos dos nunca se bloquean ni se
+ * prellenan de Equisuiza (ver VehicleColorPicker.tsx / plan de prellenado),
+ * así que lo que el agente eligió en pantalla manda.
+ */
+export function buildRiskRequest(
+  input: EquisuizaQuoteRequest,
+  apiClient: { firstName: string | null; lastName1: string | null; lastName2: string | null; birthDate: string | null; city: string | null; address: string | null } | null,
+): EquisuizaRiskRequest {
   const { client, vehicle } = input;
   const isNatural = client.personType === "NATURAL";
+  const apellidos = [apiClient?.lastName1 ?? client.lastName, apiClient?.lastName2].filter(Boolean).join(" ");
   return {
     tipo_endoso: "COTIZACION",
     ramo: "TODO RIESGO DE VEHICULOS",
@@ -89,15 +115,15 @@ export function buildRiskRequest(input: EquisuizaQuoteRequest): EquisuizaRiskReq
     ciudad_agente: "QUITO",
     cod_tipo_agente: EQUISUIZA_IDENTITY.agentTypeCode,
     cod_agente: EQUISUIZA_IDENTITY.agentCode,
-    aseg_nombres: isNatural ? (client.firstName ?? "") : "",
-    aseg_apellidos: isNatural ? (client.lastName ?? "") : "",
+    aseg_nombres: isNatural ? (apiClient?.firstName ?? client.firstName ?? "") : "",
+    aseg_apellidos: isNatural ? apellidos : "",
     aseg_genero: isNatural ? genderForRisk(client.gender) : "",
     aseg_identificacion: client.documentNumber,
     aseg_tipo_dentificacion: isNatural ? "ci" : "ruc",
     aseg_estado_civil: isNatural ? maritalStatusForRisk(client.maritalStatus) : "",
-    aseg_fecha_nac: isNatural ? (client.birthDate ?? "") : "",
-    aseg_direccion: client.address ?? "",
-    aseg_ciudad: client.city ?? "",
+    aseg_fecha_nac: isNatural ? (apiClient?.birthDate ?? client.birthDate ?? "") : "",
+    aseg_direccion: apiClient?.address ?? client.address ?? "",
+    aseg_ciudad: apiClient?.city ?? client.city ?? "",
     aseg_nacionalidad: "ECUATORIANA",
     aseg_telefono: "",
     aseg_celular: client.phone ?? "",

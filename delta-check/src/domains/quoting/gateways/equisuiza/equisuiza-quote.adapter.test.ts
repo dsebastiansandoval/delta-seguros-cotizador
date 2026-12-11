@@ -60,7 +60,7 @@ const BLACKLIST_CLEAR = jsonResponse(200, { error: 0, mensaje: "", respuesta: fa
 const BLACKLIST_BLOCKED = jsonResponse(200, { error: 0, mensaje: "", respuesta: true });
 const ACTIVE_POLICY_OK = jsonResponse(200, { data: [], codigo: 200, mensaje: "Success" });
 const VEHICLE_INFO_OK = jsonResponse(200, {
-  data: { placa: "PBX1234", marca: "TOYOTA", modelo: "YARIS", cod_marca: "377", cod_modelo: "892", cod_tipo: "77" },
+  data: { placa: "PBX1234", marca: "TOYOTA", modelo: "YARIS", cod_marca: "377", cod_modelo: "892", cod_submodelo: "229", cod_tipo: "77" },
   codigo: 200,
   mensaje: "Success",
 });
@@ -121,8 +121,8 @@ describe("EquisuizaQuoteAdapter", () => {
     expect(fetchMock).toHaveBeenCalledTimes(7);
   });
 
-  it("con catálogo y estado civil ya cacheados, se salta 'Información Cliente' e 'Información de Vehículo' (5 llamadas, no 7)", async () => {
-    queue(BLACKLIST_CLEAR, ACTIVE_POLICY_OK, RISK_VERDE, RATE_OK, FINAL_PREMIUM_OK);
+  it("con catálogo ya cacheado, se salta 'Información de Vehículo' pero SIEMPRE llama 'Información Cliente' (6 llamadas, no 7) — Listas Negras exige sus datos frescos", async () => {
+    queue(CLIENT_INFO_OK, BLACKLIST_CLEAR, ACTIVE_POLICY_OK, RISK_VERDE, RATE_OK, FINAL_PREMIUM_OK);
     const result = await new EquisuizaQuoteAdapter().quote(
       baseRequest({
         client: { ...baseRequest().client, cachedCodEstadoCivil: 2 },
@@ -130,8 +130,8 @@ describe("EquisuizaQuoteAdapter", () => {
       }),
     );
     expect(result).toMatchObject({ status: "QUOTED" });
-    expect(fetchMock).toHaveBeenCalledTimes(5);
-    const rateCallBody = JSON.parse((fetchMock.mock.calls[3][1] as RequestInit).body as string);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    const rateCallBody = JSON.parse((fetchMock.mock.calls[4][1] as RequestInit).body as string);
     expect(rateCallBody).toMatchObject({ CodMarca: "377", CodModeloBase: "892", CodEstadoCivil: 2 });
   });
 
@@ -192,7 +192,17 @@ describe("EquisuizaQuoteAdapter", () => {
       BLACKLIST_CLEAR,
       ACTIVE_POLICY_OK,
       VEHICLE_INFO_OK,
-      jsonResponse(200, { puntaje: "10", codigoAlerta: "1", descripcion: "ROJO", indicador: null, logs: "", alertas: "", mensaje: "riesgo alto", codigo: 0 }),
+      jsonResponse(200, {
+        puntaje: "10",
+        codigoAlerta: "1",
+        descripcion: "ROJO",
+        indicador: null,
+        logs: "",
+        alertas: "",
+        mensaje: "Proceso exitoso", // confirma que esto NUNCA se usa como mensaje — ver str_retorno abajo
+        codigo: 0,
+        str_retorno: "riesgo alto",
+      }),
     );
     const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
     expect(result).toMatchObject({ status: "RISK_BLOCKED", semaphore: "ROJO", message: "riesgo alto" });
