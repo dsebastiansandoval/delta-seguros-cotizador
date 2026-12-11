@@ -145,11 +145,15 @@ export const quoteInsurerSettings = pgTable(
       .notNull()
       .references(() => insurers.id),
     included: boolean("included").notNull().default(true),
-    // Compliance, no un simple toggle: lo pone/quita solo `equisuizaQuoteSyncService`
-    // cuando Listas Negras devuelve `true` para este cliente — el agente no
-    // puede marcar "Mostrar en oferta" para esta aseguradora mientras esté en
-    // `true` (bloqueado también server-side en `saveConfiguration`).
-    blacklisted: boolean("blacklisted").notNull().default(false),
+    // No un simple toggle: lo pone/quita solo el sync service de la
+    // aseguradora correspondiente (ej. `equisuizaQuoteSyncService`) cuando
+    // "Obtener planes" no pudo cotizar TODOS los riesgos de la cotización —
+    // lista negra, semáforo de riesgo, tipo de vehículo no permitido, etc.
+    // El agente no puede marcar "Mostrar en oferta" mientras esté en `true`
+    // (bloqueado también server-side en `saveConfiguration`) — evita mostrar
+    // una columna con precios a medias o con mensajes de error al cliente.
+    apiBlocked: boolean("api_blocked").notNull().default(false),
+    apiBlockReason: text("api_block_reason"),
     coverageType: autoCoverageTypeEnum("coverage_type").notNull().default("TODO_RIESGO"),
     amparoPatrimonial: boolean("amparo_patrimonial").notNull(),
     rcAmountCents: bigint("rc_amount_cents", { mode: "number" }),

@@ -142,9 +142,31 @@ const API_FETCH_ACTIONS: Record<string, { action: ApiSyncAction; label: string }
  * `comparisonService.setManualPremium` y `revalidatePath`, así que el resto
  * de la grilla recibe los valores nuevos al re-renderizar).
  */
+/**
+ * El resultado de "Obtener planes" ya no se queda fijo bajo el botón —
+ * aparece como una notificación flotante (pedido del equipo, reunión
+ * 2026-12-11) que se cierra sola a los pocos segundos, para no dejar un
+ * bloque de error permanente en la grilla (la columna igual queda oculta de
+ * la comparativa del cliente vía `apiBlocked`/`included`, ver offer.service.ts).
+ */
 function ApiFetchButton({ quoteId, code }: { quoteId: string; code: string }) {
   const config = API_FETCH_ACTIONS[code];
   const [state, dispatch, pending] = useActionState<ActionResult<ApiSyncResult> | null, FormData>(config.action, null);
+  const [toastVisible, setToastVisible] = useState(false);
+  // "Ajustar estado durante el render" (no en un efecto) cuando `state`
+  // cambia — evita el aviso de react-hooks sobre setState síncrono dentro
+  // de un efecto; el efecto de abajo solo se encarga del auto-cierre.
+  const [lastSeenState, setLastSeenState] = useState(state);
+  if (state !== lastSeenState) {
+    setLastSeenState(state);
+    setToastVisible(true);
+  }
+
+  useEffect(() => {
+    if (!toastVisible) return;
+    const timer = setTimeout(() => setToastVisible(false), 6000);
+    return () => clearTimeout(timer);
+  }, [toastVisible]);
 
   function handleClick() {
     const formData = new FormData();
@@ -153,7 +175,7 @@ function ApiFetchButton({ quoteId, code }: { quoteId: string; code: string }) {
   }
 
   return (
-    <div className="mt-1 flex flex-col items-center gap-1 normal-case">
+    <div className="relative mt-1 flex flex-col items-center gap-1 normal-case">
       <button
         type="button"
         onClick={handleClick}
@@ -168,17 +190,24 @@ function ApiFetchButton({ quoteId, code }: { quoteId: string; code: string }) {
         )}
         {pending ? "Cotizando…" : config.label}
       </button>
-      {state?.ok === true && (
-        <ul className="text-left text-[10px] leading-tight">
-          {state.value.risks.map((r) => (
-            <li key={r.riskNumber} className={r.status === "QUOTED" ? "text-good" : "text-bad"}>
-              Riesgo {r.riskNumber}: {r.status === "QUOTED" ? "cotizado" : r.message ?? r.status}
-            </li>
-          ))}
-        </ul>
-      )}
-      {state?.ok === false && "form" in state.errors && (
-        <span className="text-[10px] text-bad">{state.errors.form[0]}</span>
+      {state && (
+        <div
+          className={`absolute top-full left-1/2 z-30 mt-1 w-56 -translate-x-1/2 rounded-lg border border-border bg-surface p-2 text-left text-[10px] leading-tight shadow-lg transition-opacity duration-300 ${
+            toastVisible ? "opacity-100" : "pointer-events-none opacity-0"
+          }`}
+        >
+          {state.ok === true ? (
+            <ul>
+              {state.value.risks.map((r) => (
+                <li key={r.riskNumber} className={r.status === "QUOTED" ? "text-good" : "text-bad"}>
+                  Riesgo {r.riskNumber}: {r.status === "QUOTED" ? "cotizado" : r.message ?? r.status}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            "form" in state.errors && <span className="text-bad">{state.errors.form[0]}</span>
+          )}
+        </div>
       )}
     </div>
   );
@@ -262,12 +291,12 @@ function AnnualGrid({ config }: { config: OfferConfiguration }) {
                 <input
                   type="checkbox"
                   name={`included:${c.insurerId}`}
-                  checked={c.settings.blacklisted ? false : (included.get(c.insurerId) ?? false)}
-                  disabled={c.settings.blacklisted}
+                  checked={c.settings.apiBlocked ? false : (included.get(c.insurerId) ?? false)}
+                  disabled={c.settings.apiBlocked}
                   onChange={(e) => setIncluded((prev) => new Map(prev).set(c.insurerId, e.target.checked))}
                 />
-                {c.settings.blacklisted && (
-                  <div className="mt-1 text-[10px] font-semibold text-bad">Cliente en listas negras — bloqueado</div>
+                {c.settings.apiBlocked && (
+                  <div className="mt-1 text-[10px] font-semibold text-bad">{c.settings.apiBlockReason ?? "No se pudo cotizar — bloqueado"}</div>
                 )}
               </td>
             ))}

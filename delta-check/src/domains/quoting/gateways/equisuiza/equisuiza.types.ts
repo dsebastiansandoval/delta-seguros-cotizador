@@ -51,12 +51,16 @@ export type EquisuizaQuoteRequest = {
     vehicleType: VehicleType;
     chassis: string | null;
     /**
-     * Catálogo marca/modelo ya resuelto por placa (ver
-     * useEquisuizaVehicleLookup.ts y vehicles.equisuizaCodMarca/Base). Si
+     * Catálogo marca/modelo/tipo ya resuelto por placa (ver
+     * useEquisuizaVehicleLookup.ts y vehicles.equisuizaCodMarca/Base/Tipo). Si
      * viene, el adaptador se salta "d) Información de Vehículo"; si no, la
-     * hace él mismo.
+     * hace él mismo. `codTipo` es `null` para catálogos resueltos antes de
+     * que este campo existiera — ahí no se puede filtrar pesados/motos sin
+     * volver a llamar.
      */
-    cachedCatalogCodes?: { codMarca: string; codModeloBase: string } | null;
+    cachedCatalogCodes?: { codMarca: string; codModeloBase: string; codTipo: string | null } | null;
+    /** `preciopromedio` cacheado (ver vehicles.equisuizaPrecioPromedioCents) — referencia real para la tolerancia ±15%, no `commercialValueCents`. */
+    cachedPrecioPromedioCents?: number | null;
   };
   /** Valor comercial del vehículo (lo que se usa para la tolerancia ±15% y el tope de extras). */
   commercialValueCents: number;
@@ -141,13 +145,16 @@ export type EquisuizaVehicleInfoQuery = { codOrigen: string; codUsuario: string;
  * sistema de Equisuiza (no se puede calcular la tasa para ese vehículo).
  *
  * La respuesta real trae varios campos más de los que se tipan explícito
- * (`[key: string]: unknown`) — `color`, `anio` y `precioventa` sí se
+ * (`[key: string]: unknown`) — `color`, `anio` y `preciopromedio` sí se
  * aprovechan (ver `lookupEquisuizaVehicleCatalog`). El Postman no documenta
- * respuestas, pero sí lo confirmó Danilo por escrito (reunión/transcript,
- * 2026-12-10): el "precio de venta" que devuelve esta misma API
- * (`precioventa`) es la referencia oficial para la tolerancia ±15% —
- * `preciopromedio`/`preciominimo`/`preciomaximo`/`valoravaluo` NO son los
- * que Equisuiza espera que se use.
+ * respuestas; Danilo había confirmado por escrito (reunión/transcript,
+ * 2026-12-10) que `precioventa` era la referencia oficial para la tolerancia
+ * ±15%, PERO se corrigió el 2026-12-11 comparando en vivo contra el portal
+ * real de Equisuiza (capturas de David, vehículo de prueba PFI3064): el
+ * MIN/centro/MAX que muestra su propio portal ($43.452/$51.120/$58.788)
+ * coincide exacto con `preciopromedio` (51120.0000), no con `precioventa`
+ * (43500.0000) — `preciopromedio` es el campo real que usa su sistema.
+ * Pendiente confirmar con Danilo por qué difiere de lo que dijo antes.
  */
 export type EquisuizaVehicleInfoResponse = {
   data: {
@@ -156,12 +163,15 @@ export type EquisuizaVehicleInfoResponse = {
     color?: string;
     /** String, no number (ej. "2020") — la respuesta real lo trae así. */
     anio?: string;
-    /** String con decimales (ej. "14551.0000") — "precio de venta" oficial para la tolerancia ±15% (confirmado por Danilo, no un supuesto nuestro). */
+    /** String con decimales — ver nota arriba: NO usar como referencia de tolerancia (eso es `preciopromedio`). Se mantiene tipado solo por si se necesita más adelante. */
     precioventa?: string;
+    /** String con decimales (ej. "51120.0000") — referencia real de Equisuiza para "Valor comercial sugerido" y la tolerancia ±15% (ver nota arriba). */
+    preciopromedio?: string;
     marca: string;
     modelo: string;
     cod_marca: string;
     cod_modelo: string;
+    /** Catálogo de tipo de carrocería de Equisuiza (ANT) para ESTE vehículo puntual — se usa para detectar pesados/motos, ver EQUISUIZA_VEHICLE_TYPE_CODE. */
     cod_tipo: string;
     /** Submodelo — confirmado 2026-12-11 (Danilo): esto es lo que va en `CodModeloBase` de "f) Cálculo de Tasa", NO `cod_modelo` (que es un catálogo distinto, no usado hoy). */
     cod_submodelo?: string;

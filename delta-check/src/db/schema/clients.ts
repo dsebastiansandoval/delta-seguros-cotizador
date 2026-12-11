@@ -101,6 +101,20 @@ export const vehicles = pgTable("vehicles", {
   // llamada (equisuiza-quote.adapter.ts la resuelve sola si viene vacío).
   equisuizaCodMarca: text("equisuiza_cod_marca"),
   equisuizaCodModeloBase: text("equisuiza_cod_modelo_base"),
+  // `cod_tipo` real de Equisuiza para ESTE vehículo puntual (datosVehiculo) —
+  // distinto de nuestro propio `vehicleType` (6 opciones, elegidas por el
+  // agente): sirve para detectar vehículos pesados/motos que Equisuiza no
+  // cotiza aunque el agente haya forzado el tipo más parecido de los 6 que
+  // ofrecemos (confirmado contra staging: un camión real da cod_tipo "84",
+  // que no es ninguno de los 6 permitidos — ver EQUISUIZA_VEHICLE_TYPE_CODE).
+  equisuizaCodTipo: text("equisuiza_cod_tipo"),
+  // `preciopromedio` de Equisuiza (centavos) — NO `precioventa`: confirmado
+  // 2026-12-11 comparando contra el portal real de Equisuiza (capturas de
+  // David), el rango ±15%/MIN/MAX que ellos muestran coincide exacto con
+  // `preciopromedio`, no con `precioventa`. Se cachea para no tener que
+  // volver a llamar "Información de Vehículo" al validar la tolerancia en
+  // "Obtener planes" (ese llamado no se repite si ya está resuelto).
+  equisuizaPrecioPromedioCents: bigint("equisuiza_precio_promedio_cents", { mode: "number" }),
   // Homologación de marca+modelo contra el catálogo real de AIG
   // (resolveAigVehicleCatalog) — mismo criterio: prellenado al perder foco
   // Marca/Modelo (useAigVehicleLookup.ts), reusado al "Obtener planes AIG".

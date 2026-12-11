@@ -274,6 +274,20 @@
       "when": 1796995742938,
       "tag": "0038_safe_karnak",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797013565227,
+      "tag": "0039_common_hellion",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797013576049,
+      "tag": "0040_careless_zemo",
+      "breakpoints": true
     }
   ]
 }

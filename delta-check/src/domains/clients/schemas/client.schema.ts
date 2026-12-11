@@ -89,6 +89,11 @@ function riskShape<S extends string>(suffix: S) {
     // equisuiza-quote.adapter.ts/aig-quote.adapter.ts).
     [`equisuizaCodMarca${suffix}`]: optionalText(),
     [`equisuizaCodModeloBase${suffix}`]: optionalText(),
+    // `cod_tipo` real (pesados/motos) y `preciopromedio` (tolerancia ±15%)
+    // de Equisuiza — mismo criterio que los dos de arriba: ocultos,
+    // reusados al "Obtener planes" (ver equisuiza-quote.adapter.ts).
+    [`equisuizaCodTipo${suffix}`]: optionalText(),
+    [`equisuizaPrecioPromedioCents${suffix}`]: optionalNumber(),
     [`aigMarCodigoCore${suffix}`]: optionalNumber(),
     [`aigModCodigoCore${suffix}`]: optionalNumber(),
     [`aigCodTipoVehiculo${suffix}`]: optionalNumber(),
@@ -121,11 +126,13 @@ function riskShape<S extends string>(suffix: S) {
       | `province${S}`
       | `equisuizaCodMarca${S}`
       | `equisuizaCodModeloBase${S}`
+      | `equisuizaCodTipo${S}`
       | `aigClase${S}`]: z.ZodOptional<z.ZodString>;
   } & {
     [K in
       | `commercialValueDollars${S}`
       | `extrasValueDollars${S}`
+      | `equisuizaPrecioPromedioCents${S}`
       | `aigMarCodigoCore${S}`
       | `aigModCodigoCore${S}`
       | `aigCodTipoVehiculo${S}`]: z.ZodOptional<z.ZodNumber>;
@@ -233,6 +240,8 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         province: data.province1,
         equisuizaCodMarca: data.equisuizaCodMarca1,
         equisuizaCodModeloBase: data.equisuizaCodModeloBase1,
+        equisuizaCodTipo: data.equisuizaCodTipo1,
+        equisuizaPrecioPromedioCents: data.equisuizaPrecioPromedioCents1,
         aigMarCodigoCore: data.aigMarCodigoCore1,
         aigModCodigoCore: data.aigModCodigoCore1,
         aigCodTipoVehiculo: data.aigCodTipoVehiculo1,
@@ -255,6 +264,8 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         province: data.province2,
         equisuizaCodMarca: data.equisuizaCodMarca2,
         equisuizaCodModeloBase: data.equisuizaCodModeloBase2,
+        equisuizaCodTipo: data.equisuizaCodTipo2,
+        equisuizaPrecioPromedioCents: data.equisuizaPrecioPromedioCents2,
         aigMarCodigoCore: data.aigMarCodigoCore2,
         aigModCodigoCore: data.aigModCodigoCore2,
         aigCodTipoVehiculo: data.aigCodTipoVehiculo2,
@@ -277,6 +288,8 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         province: data.province3,
         equisuizaCodMarca: data.equisuizaCodMarca3,
         equisuizaCodModeloBase: data.equisuizaCodModeloBase3,
+        equisuizaCodTipo: data.equisuizaCodTipo3,
+        equisuizaPrecioPromedioCents: data.equisuizaPrecioPromedioCents3,
         aigMarCodigoCore: data.aigMarCodigoCore3,
         aigModCodigoCore: data.aigModCodigoCore3,
         aigCodTipoVehiculo: data.aigCodTipoVehiculo3,
@@ -299,6 +312,8 @@ function riskInputFor(data: z.infer<typeof baseAutoQuoteSchema>, n: (typeof risk
         province: data.province4,
         equisuizaCodMarca: data.equisuizaCodMarca4,
         equisuizaCodModeloBase: data.equisuizaCodModeloBase4,
+        equisuizaCodTipo: data.equisuizaCodTipo4,
+        equisuizaPrecioPromedioCents: data.equisuizaPrecioPromedioCents4,
         aigMarCodigoCore: data.aigMarCodigoCore4,
         aigModCodigoCore: data.aigModCodigoCore4,
         aigCodTipoVehiculo: data.aigCodTipoVehiculo4,
@@ -332,6 +347,8 @@ export const newAutoQuoteSchema = baseAutoQuoteSchema
         province: v.province,
         equisuizaCodMarca: v.equisuizaCodMarca,
         equisuizaCodModeloBase: v.equisuizaCodModeloBase,
+        equisuizaCodTipo: v.equisuizaCodTipo,
+        equisuizaPrecioPromedioCents: v.equisuizaPrecioPromedioCents,
         aigMarCodigoCore: v.aigMarCodigoCore,
         aigModCodigoCore: v.aigModCodigoCore,
         aigCodTipoVehiculo: v.aigCodTipoVehiculo,

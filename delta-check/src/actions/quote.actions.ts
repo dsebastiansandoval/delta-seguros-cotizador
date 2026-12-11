@@ -286,6 +286,8 @@ export async function getAutoQuoteForEdit(quoteId: string) {
           province: r.vehicle!.province,
           equisuizaCodMarca: r.vehicle!.equisuizaCodMarca,
           equisuizaCodModeloBase: r.vehicle!.equisuizaCodModeloBase,
+          equisuizaCodTipo: r.vehicle!.equisuizaCodTipo,
+          equisuizaPrecioPromedioCents: r.vehicle!.equisuizaPrecioPromedioCents,
           aigMarCodigoCore: r.vehicle!.aigMarCodigoCore,
           aigModCodigoCore: r.vehicle!.aigModCodigoCore,
           aigCodTipoVehiculo: r.vehicle!.aigCodTipoVehiculo,

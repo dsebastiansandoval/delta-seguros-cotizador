@@ -53,6 +53,8 @@ export function VehicleRiskFields({
     province: string | null;
     equisuizaCodMarca: string | null;
     equisuizaCodModeloBase: string | null;
+    equisuizaCodTipo: string | null;
+    equisuizaPrecioPromedioCents: number | null;
     aigMarCodigoCore: number | null;
     aigModCodigoCore: number | null;
     aigCodTipoVehiculo: number | null;
@@ -76,6 +78,7 @@ export function VehicleRiskFields({
     colorRef,
     bodyTypeRef,
     provinceRef,
+    skipVehicleFields: () => vehicleLocked,
     onFound: () => aigVehicleLookup.onBlur(),
   });
 
@@ -89,6 +92,29 @@ export function VehicleRiskFields({
   );
   const [equisuizaCodMarca, setEquisuizaCodMarca] = useState(initialValue?.equisuizaCodMarca ?? "");
   const [equisuizaCodModeloBase, setEquisuizaCodModeloBase] = useState(initialValue?.equisuizaCodModeloBase ?? "");
+  const [equisuizaCodTipo, setEquisuizaCodTipo] = useState(initialValue?.equisuizaCodTipo ?? "");
+  const [equisuizaPrecioPromedioCents, setEquisuizaPrecioPromedioCents] = useState<number | "">(
+    initialValue?.equisuizaPrecioPromedioCents ?? "",
+  );
+  const [commercialValueWarning, setCommercialValueWarning] = useState<string | null>(null);
+  // Mismo criterio que NuevaCotizacionForm.tsx (Riesgo 1) — ver su comentario.
+  function checkCommercialValueTolerance(dollarsText: string, refCents: number | "") {
+    if (!showEquisuizaLookup || !refCents) {
+      setCommercialValueWarning(null);
+      return;
+    }
+    const dollars = Number(dollarsText);
+    if (!Number.isFinite(dollars) || dollars <= 0) {
+      setCommercialValueWarning(null);
+      return;
+    }
+    const refDollars = refCents / 100;
+    setCommercialValueWarning(
+      dollars < refDollars * 0.85 || dollars > refDollars * 1.15
+        ? `Fuera del ±15% del precio promedio de Equisuiza ($${refDollars.toLocaleString("en-US", { maximumFractionDigits: 0 })}) — podría no cotizar este riesgo`
+        : null,
+    );
+  }
   const [aigMarCodigoCore, setAigMarCodigoCore] = useState(initialValue?.aigMarCodigoCore ?? "");
   const [aigModCodigoCore, setAigModCodigoCore] = useState(initialValue?.aigModCodigoCore ?? "");
   const [aigCodTipoVehiculo, setAigCodTipoVehiculo] = useState(initialValue?.aigCodTipoVehiculo ?? "");
@@ -104,8 +130,11 @@ export function VehicleRiskFields({
     onResolved: (codes) => {
       setEquisuizaCodMarca(codes.codMarca);
       setEquisuizaCodModeloBase(codes.codModeloBase);
+      setEquisuizaCodTipo(codes.codTipo ?? "");
+      setEquisuizaPrecioPromedioCents(codes.precioPromedioCents ?? "");
       setVehicleLocked(true);
       aigVehicleLookup.onBlur();
+      if (commercialValueRef.current) checkCommercialValueTolerance(commercialValueRef.current.value, codes.precioPromedioCents ?? "");
     },
   });
   const aigVehicleLookup = useAigVehicleLookup({
@@ -127,6 +156,8 @@ export function VehicleRiskFields({
     aigVehicleLookup.reset();
     setEquisuizaCodMarca("");
     setEquisuizaCodModeloBase("");
+    setEquisuizaCodTipo("");
+    setEquisuizaPrecioPromedioCents("");
     setAigMarCodigoCore("");
     setAigModCodigoCore("");
     setAigCodTipoVehiculo("");
@@ -209,6 +240,20 @@ export function VehicleRiskFields({
             Marca/Modelo confirmados — Clic para modificar
           </button>
         )}
+        {equisuizaVehicleLookup.pending && (
+          <p className="flex items-center gap-1.5 text-xs text-muted">
+            <span aria-hidden className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+            Validando con Equisuiza…
+          </p>
+        )}
+        {!equisuizaVehicleLookup.pending && equisuizaVehicleLookup.confirmed && (
+          <p className="flex items-center gap-1 text-xs font-semibold text-good">
+            <span aria-hidden className="animate-[pop_0.3s_ease-out]">
+              ✓
+            </span>
+            Válido para Equisuiza
+          </p>
+        )}
         {aigVehicleLookup.message && (
           <p className={`text-xs ${aigVehicleLookup.message.kind === "ok" ? "text-green-700" : "text-amber-700"}`}>
             {aigVehicleLookup.message.text}
@@ -216,6 +261,8 @@ export function VehicleRiskFields({
         )}
         <input type="hidden" name={`equisuizaCodMarca${suffix}`} value={equisuizaCodMarca} readOnly />
         <input type="hidden" name={`equisuizaCodModeloBase${suffix}`} value={equisuizaCodModeloBase} readOnly />
+        <input type="hidden" name={`equisuizaCodTipo${suffix}`} value={equisuizaCodTipo} readOnly />
+        <input type="hidden" name={`equisuizaPrecioPromedioCents${suffix}`} value={equisuizaPrecioPromedioCents} readOnly />
         <input type="hidden" name={`aigMarCodigoCore${suffix}`} value={aigMarCodigoCore} readOnly />
         <input type="hidden" name={`aigModCodigoCore${suffix}`} value={aigModCodigoCore} readOnly />
         <input type="hidden" name={`aigCodTipoVehiculo${suffix}`} value={aigCodTipoVehiculo} readOnly />
@@ -277,8 +324,10 @@ export function VehicleRiskFields({
           type="number"
           step="0.01"
           defaultValue={initialValue?.commercialValueDollars ?? undefined}
+          onChange={(e) => checkCommercialValueTolerance(e.target.value, equisuizaPrecioPromedioCents)}
           className="rounded-lg border border-border bg-background px-3 py-2"
         />
+        {commercialValueWarning && <p className="text-xs text-amber-700">{commercialValueWarning}</p>}
       </label>
 
       <div className="flex items-end">
