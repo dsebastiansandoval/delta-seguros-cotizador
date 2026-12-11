@@ -52,8 +52,14 @@ export type GeneraliTarificadorRequest = {
     producto: string;
     /** Código de usuario en el sistema seo — solo si `grabaCotizacion` es true. */
     usuario: string;
-    /** false = solo tarifica (lo único que usamos); true = tarifica y graba. */
-    grabaCotizacion: boolean;
+    /**
+     * false = solo tarifica (lo único que usamos); true = tarifica y graba.
+     * El PDF lo documenta como `bool`, pero el ejemplo real de la colección
+     * "Tarificador Sandbox" (Postman, Generali/Pamela Caviedes) lo manda
+     * como STRING `"false"`, no un booleano JSON — se sigue el ejemplo real
+     * en vez de la tabla del PDF.
+     */
+    grabaCotizacion: "false" | "true";
   };
   datosVehiculo: {
     /** Placa, o "S/P" si no tiene. */

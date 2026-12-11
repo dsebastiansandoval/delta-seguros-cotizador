@@ -55,7 +55,7 @@ export function buildTarificadorRequest(input: GeneraliQuoteRequest): GeneraliTa
       usuario: "",
       // Nunca true en esta fase: solo tarificar, sin grabar cotización en el
       // sistema de emisión de Generali (y "usuario" solo aplica si es true).
-      grabaCotizacion: false,
+      grabaCotizacion: "false",
     },
     datosVehiculo: {
       placa: placaFor(input.vehicle.plate),

@@ -106,7 +106,7 @@ describe("GeneraliQuoteAdapter", () => {
     expect(String(tarUrl)).toMatch(/\/api\/v1\/tarificador$/);
     expect(tarInit.headers.Authorization).toBe(`Bearer ${FAKE_ID_TOKEN}`);
     const body = JSON.parse(tarInit.body);
-    expect(body.datosPoliza).toEqual({ zona: "Q", producto: "89", usuario: "", grabaCotizacion: false });
+    expect(body.datosPoliza).toEqual({ zona: "Q", producto: "89", usuario: "", grabaCotizacion: "false" });
     expect(body.datosBroker).toEqual({ codigo: "999" });
   });
 
@@ -199,7 +199,7 @@ describe("generali-request-builder", () => {
       clase: "002",
     });
     expect(body.datosAsegurado).toEqual({ identificacionTipo: "C", identificacion: "1710034065" });
-    expect(body.datosPoliza.grabaCotizacion).toBe(false);
+    expect(body.datosPoliza.grabaCotizacion).toBe("false");
   });
 
   it("extractIdToken ignora valores que no tienen forma de JWT", () => {
