@@ -131,12 +131,19 @@ export const generaliQuoteSyncService = {
     );
 
     const anyQuoted = riskResults.some((r) => r.status === "QUOTED");
-    if (anyQuoted) {
-      await tx
-        .update(quoteInsurerSettings)
-        .set({ included: true })
-        .where(and(eq(quoteInsurerSettings.quoteId, quoteId), eq(quoteInsurerSettings.insurerId, insurer.id)));
-    }
+    // Mismo criterio que equisuiza-quote-sync.service.ts (reunión de revisión
+    // 2026-12-11): si no se cotizaron TODOS los riesgos, se oculta la columna
+    // completa en vez de mezclar precios parciales con mensajes de error.
+    const allQuoted = riskResults.length > 0 && riskResults.every((r) => r.status === "QUOTED");
+    const apiBlockReason = allQuoted ? null : (riskResults.find((r) => r.message)?.message ?? "Generali no pudo cotizar todos los riesgos");
+    await tx
+      .update(quoteInsurerSettings)
+      .set({
+        apiBlocked: !allQuoted,
+        apiBlockReason,
+        ...(allQuoted ? { included: true } : {}),
+      })
+      .where(and(eq(quoteInsurerSettings.quoteId, quoteId), eq(quoteInsurerSettings.insurerId, insurer.id)));
 
     return { anyQuoted, risks: riskResults };
   },
