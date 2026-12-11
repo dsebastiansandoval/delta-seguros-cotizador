@@ -276,12 +276,18 @@ function AnnualGrid({ config }: { config: OfferConfiguration }) {
         <thead>
           <tr className="border-b border-border">
             <th className={labelCell} />
-            {config.columns.map((c) => (
-              <th key={c.insurerId} className="min-w-44 px-3 py-2 text-center text-xs font-bold uppercase tracking-wide">
-                {c.name}
-                {c.isApiQuotable && <ApiFetchButton quoteId={config.quote.id} code={c.code} />}
-              </th>
-            ))}
+            {config.columns.map((c) => {
+              // Mismo valor efectivo que pinta el checkbox de abajo (forzado
+              // a apagado si está bloqueado) — el botón "Obtener planes" solo
+              // tiene sentido si la aseguradora ya está marcada para mostrarse.
+              const effectiveIncluded = c.settings.apiBlocked ? false : (included.get(c.insurerId) ?? false);
+              return (
+                <th key={c.insurerId} className="min-w-44 px-3 py-2 text-center text-xs font-bold uppercase tracking-wide">
+                  {c.name}
+                  {c.isApiQuotable && effectiveIncluded && <ApiFetchButton quoteId={config.quote.id} code={c.code} />}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
