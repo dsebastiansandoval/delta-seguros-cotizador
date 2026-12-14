@@ -46,6 +46,30 @@ describe("checkEquisuizaEligibility", () => {
     expect(result).toEqual({ eligible: false, reason: expect.stringContaining("empresa") });
   });
 
+  it("rechaza RUC de empresa privada (tercer dígito 9) aunque personType venga NATURAL", () => {
+    const result = checkEquisuizaEligibility(
+      baseRequest({ client: { ...baseRequest().client, documentNumber: "1791234567001" } }),
+      2026,
+    );
+    expect(result).toEqual({ eligible: false, reason: expect.stringContaining("empresa") });
+  });
+
+  it("rechaza RUC de entidad pública (tercer dígito 6)", () => {
+    const result = checkEquisuizaEligibility(
+      baseRequest({ client: { ...baseRequest().client, documentNumber: "1760001234001" } }),
+      2026,
+    );
+    expect(result).toEqual({ eligible: false, reason: expect.stringContaining("empresa") });
+  });
+
+  it("acepta el RUC de persona natural (cédula + 001, tercer dígito 1)", () => {
+    const result = checkEquisuizaEligibility(
+      baseRequest({ client: { ...baseRequest().client, documentNumber: "1710034065001" } }),
+      2026,
+    );
+    expect(result).toEqual({ eligible: true });
+  });
+
   it("rechaza vehículo sobre USD 150.000", () => {
     const result = checkEquisuizaEligibility(
       baseRequest({ commercialValueCents: 150_001 * 100, insuredValueCents: 150_001 * 100 }),

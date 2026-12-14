@@ -171,8 +171,8 @@ export type EquisuizaVehicleInfoResponse = {
     modelo: string;
     cod_marca: string;
     cod_modelo: string;
-    /** Catálogo de tipo de carrocería de Equisuiza (ANT) para ESTE vehículo puntual — se usa para detectar pesados/motos, ver EQUISUIZA_VEHICLE_TYPE_CODE. */
-    cod_tipo: string;
+    /** Catálogo de tipo de carrocería de Equisuiza (ANT) para ESTE vehículo puntual — se usa para detectar pesados/motos, ver EQUISUIZA_VEHICLE_TYPE_CODE. Viene como string o como number según el vehículo (visto en vivo), `parseVehicleInfoResponse` normaliza. */
+    cod_tipo: string | number;
     /** Submodelo — confirmado 2026-12-11 (Danilo): esto es lo que va en `CodModeloBase` de "f) Cálculo de Tasa", NO `cod_modelo` (que es un catálogo distinto, no usado hoy). */
     cod_submodelo?: string;
     [key: string]: unknown;

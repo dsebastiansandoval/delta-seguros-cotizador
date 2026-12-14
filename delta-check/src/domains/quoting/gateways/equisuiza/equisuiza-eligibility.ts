@@ -31,11 +31,21 @@ export const MIN_PREMIUM_CENTS = 400 * 100;
 
 export type EligibilityResult = { eligible: true } | { eligible: false; reason: string };
 
+/**
+ * RUC real de 13 dígitos cuyo tercer dígito es 6 (sector público) o 9
+ * (persona jurídica/privada) — tabla de validación de RUC del SRI. Falla
+ * cerrado junto al `personType` del formulario: un cliente marcado NATURAL
+ * por error pero con un RUC de empresa no se cuela.
+ */
+function isCompanyRuc(documentNumber: string): boolean {
+  return /^\d{13}$/.test(documentNumber) && (documentNumber[2] === "9" || documentNumber[2] === "6");
+}
+
 export function checkEquisuizaEligibility(
   input: EquisuizaQuoteRequest,
   currentYear = new Date().getFullYear(),
 ): EligibilityResult {
-  if (input.client.personType === "JURIDICA") {
+  if (input.client.personType === "JURIDICA" || isCompanyRuc(input.client.documentNumber)) {
     return { eligible: false, reason: "Equisuiza no cotiza por API a clientes empresa (persona jurídica)" };
   }
 

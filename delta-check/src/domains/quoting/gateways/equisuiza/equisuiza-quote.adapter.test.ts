@@ -126,7 +126,11 @@ describe("EquisuizaQuoteAdapter", () => {
     const result = await new EquisuizaQuoteAdapter().quote(
       baseRequest({
         client: { ...baseRequest().client, cachedCodEstadoCivil: 2 },
-        vehicle: { ...baseRequest().vehicle, cachedCatalogCodes: { codMarca: "377", codModeloBase: "892", codTipo: "77" } },
+        vehicle: {
+          ...baseRequest().vehicle,
+          cachedCatalogCodes: { codMarca: "377", codModeloBase: "892", codTipo: "77" },
+          cachedPrecioPromedioCents: 2_000_000,
+        },
       }),
     );
     expect(result).toMatchObject({ status: "QUOTED" });
@@ -213,6 +217,90 @@ describe("EquisuizaQuoteAdapter", () => {
     expect(result).toMatchObject({ status: "INELIGIBLE" });
     if (result.status === "INELIGIBLE") expect(result.reason).toContain("precio promedio");
     expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("descarta el caché si codTipo es null (vehículo prellenado antes de que esa columna existiera) y vuelve a llamar", async () => {
+    queue(
+      CLIENT_INFO_OK,
+      BLACKLIST_CLEAR,
+      ACTIVE_POLICY_OK,
+      jsonResponse(200, {
+        data: { placa: "PBX1234", marca: "FORD", modelo: "CAMION", cod_marca: "400", cod_modelo: "500", cod_tipo: "90" },
+        codigo: 200,
+        mensaje: "Success",
+      }),
+    );
+    const result = await new EquisuizaQuoteAdapter().quote(
+      baseRequest({
+        vehicle: {
+          ...baseRequest().vehicle,
+          cachedCatalogCodes: { codMarca: "377", codModeloBase: "892", codTipo: null },
+          cachedPrecioPromedioCents: 2_000_000,
+        },
+      }),
+    );
+    expect(result).toMatchObject({ status: "INELIGIBLE" });
+    if (result.status === "INELIGIBLE") expect(result.reason).toContain("pesado o moto");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("descarta el caché si falta cachedPrecioPromedioCents y vuelve a llamar — la tolerancia ±15% usa el preciopromedio fresco", async () => {
+    queue(
+      CLIENT_INFO_OK,
+      BLACKLIST_CLEAR,
+      ACTIVE_POLICY_OK,
+      jsonResponse(200, {
+        data: { placa: "PBX1234", marca: "TOYOTA", modelo: "YARIS", cod_marca: "377", cod_modelo: "892", cod_tipo: "77", preciopromedio: "10000.0000" },
+        codigo: 200,
+        mensaje: "Success",
+      }),
+    );
+    // baseRequest(): insuredValueCents = $20,000 — el caché trae codTipo pero
+    // NO cachedPrecioPromedioCents, así que se descarta entero y se vuelve a
+    // llamar; el preciopromedio fresco ($10,000, ±15% = $8,500-$11,500) bloquea.
+    const result = await new EquisuizaQuoteAdapter().quote(
+      baseRequest({
+        vehicle: { ...baseRequest().vehicle, cachedCatalogCodes: { codMarca: "377", codModeloBase: "892", codTipo: "77" } },
+      }),
+    );
+    expect(result).toMatchObject({ status: "INELIGIBLE" });
+    if (result.status === "INELIGIBLE") expect(result.reason).toContain("precio promedio");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("falla cerrado (INELIGIBLE) si ni una respuesta fresca de Equisuiza trae cod_tipo", async () => {
+    queue(
+      CLIENT_INFO_OK,
+      BLACKLIST_CLEAR,
+      ACTIVE_POLICY_OK,
+      jsonResponse(200, {
+        data: { placa: "PBX1234", marca: "TOYOTA", modelo: "YARIS", cod_marca: "377", cod_modelo: "892" },
+        codigo: 200,
+        mensaje: "Success",
+      }),
+    );
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "INELIGIBLE" });
+    if (result.status === "INELIGIBLE") expect(result.reason).toContain("no se puede confirmar");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("acepta cod_tipo numérico (no solo string) y sigue el camino feliz", async () => {
+    queue(
+      CLIENT_INFO_OK,
+      BLACKLIST_CLEAR,
+      ACTIVE_POLICY_OK,
+      jsonResponse(200, {
+        data: { placa: "PBX1234", marca: "TOYOTA", modelo: "YARIS", cod_marca: "377", cod_modelo: "892", cod_tipo: 77 },
+        codigo: 200,
+        mensaje: "Success",
+      }),
+      RISK_VERDE,
+      RATE_OK,
+      FINAL_PREMIUM_OK,
+    );
+    const result = await new EquisuizaQuoteAdapter().quote(baseRequest());
+    expect(result).toMatchObject({ status: "QUOTED" });
   });
 
   it("corta en 'vehicleInfo' si esa llamada falla por red incluso tras reintentar (ahora es obligatoria, no informativa)", async () => {

@@ -181,7 +181,9 @@ function parseVehicleInfoResponse(
   return {
     codMarca,
     codModeloBase,
-    codTipo: typeof codTipo === "string" ? codTipo : null,
+    // Numérico o string según el vehículo (visto en vivo) — se normaliza a
+    // string, que es como se compara contra ALLOWED_EQUISUIZA_COD_TIPO.
+    codTipo: typeof codTipo === "string" ? codTipo : typeof codTipo === "number" ? String(codTipo) : null,
     precioPromedioCents: parseEquisuizaMoneyCents(preciopromedio),
   };
 }
@@ -347,9 +349,15 @@ export class EquisuizaQuoteAdapter {
     });
     raw.activePolicy = activePolicy.ok ? activePolicy.data : { error: activePolicy.message };
 
+    // El caché solo sirve si trae AMBOS campos que este bloque necesita — un
+    // vehículo prellenado antes de que `codTipo`/`cachedPrecioPromedioCents`
+    // existieran como columnas (sesión 2026-12-11) tendría el primero en
+    // `null`, y el chequeo de pesados/motos de abajo lo dejaría pasar sin
+    // validar nada. Si falta cualquiera de los dos, se descarta el caché
+    // entero y se vuelve a llamar — más seguro que confiar a medias.
     let catalogCodes: { codMarca: string; codModeloBase: string; codTipo: string | null; precioPromedioCents: number | null } | null =
-      input.vehicle.cachedCatalogCodes
-        ? { ...input.vehicle.cachedCatalogCodes, precioPromedioCents: input.vehicle.cachedPrecioPromedioCents ?? null }
+      input.vehicle.cachedCatalogCodes?.codTipo && input.vehicle.cachedPrecioPromedioCents
+        ? { ...input.vehicle.cachedCatalogCodes, precioPromedioCents: input.vehicle.cachedPrecioPromedioCents }
         : null;
     if (!catalogCodes) {
       const vehicleInfo = await callEquisuiza("/api/v1.1/gestionproductos/objetoasegurable/vehiculo/datosVehiculo", {
@@ -371,8 +379,17 @@ export class EquisuizaQuoteAdapter {
 
     // Vehículo pesado/moto — Equisuiza no los cotiza, sin importar qué tipo
     // de los 6 eligió el agente (ver ALLOWED_EQUISUIZA_COD_TIPO). Se corta
-    // acá, antes de gastar la llamada de Riesgo/Tasa.
-    if (catalogCodes.codTipo && !ALLOWED_EQUISUIZA_COD_TIPO.has(catalogCodes.codTipo)) {
+    // acá, antes de gastar la llamada de Riesgo/Tasa. Falla cerrado (mismo
+    // criterio que listas negras): si ni siquiera una respuesta fresca de
+    // Equisuiza trae `cod_tipo`, no se puede confirmar que sea un tipo
+    // permitido, así que no se asume que sí lo es.
+    if (!catalogCodes.codTipo) {
+      return {
+        status: "INELIGIBLE",
+        reason: "Equisuiza no devolvió el tipo de vehículo — no se puede confirmar que sea un tipo permitido",
+      };
+    }
+    if (!ALLOWED_EQUISUIZA_COD_TIPO.has(catalogCodes.codTipo)) {
       return {
         status: "INELIGIBLE",
         reason: "Equisuiza no cotiza este tipo de vehículo (pesado o moto, fuera de los tipos permitidos)",

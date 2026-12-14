@@ -26,7 +26,7 @@ export default async function ConfigurarOfertaPage({ params }: { params: Promise
   const hasComparativa =
     config.quote.modality === "POR_KM"
       ? config.columns.some((c) => c.premiums.length > 0)
-      : config.columns.some((c) => c.settings.included && c.premiums.some((p) => p.netPremiumCents != null));
+      : config.columns.some((c) => c.settings.included && !c.settings.apiBlocked && c.premiums.some((p) => p.netPremiumCents != null));
 
   return (
     <main className="mx-auto max-w-[1400px] p-8">

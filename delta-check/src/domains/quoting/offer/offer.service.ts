@@ -439,7 +439,11 @@ export const offerService = {
       // (Latina/Cóndor siempre tienen la suya ya calculada — esto solo
       // afecta a las manuales que el agente marcó pero no llenó) no debe
       // aparecer en la comparativa: mostraría una columna vacía/engañosa.
-      .filter((c) => c.settings.included && c.premiums.some((p) => p.netPremiumCents != null))
+      // `apiBlocked` puede convivir con `included: true` o con primas de una
+      // corrida anterior (ver equisuiza-quote-sync.service.ts) — sin este
+      // chequeo, una aseguradora que "Obtener planes" ya no pudo cotizar
+      // seguiría apareciendo en la comparativa/PDF del cliente.
+      .filter((c) => c.settings.included && !c.settings.apiBlocked && c.premiums.some((p) => p.netPremiumCents != null))
       .map((c) =>
         buildOfferColumn({
           insurerId: c.insurerId,
