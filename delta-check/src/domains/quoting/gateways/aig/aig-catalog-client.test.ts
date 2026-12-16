@@ -65,4 +65,25 @@ describe("resolveAigVehicleCatalog", () => {
     const match = await resolveAigVehicleCatalog("token", "MARCA INEXISTENTE", "MODELO X");
     expect(match).toBeNull();
   });
+
+  it("empareja ignorando el token de transmisión cuando el catálogo solo tiene una variante (caso real: Stepway Intens Fase II solo existe en TA)", async () => {
+    queue(
+      [{ marCodigoCore: 19, marNombre: "RENAULT" }],
+      [{ modCodigoCore: 92, modNombre: "STEPWAY INTENS FASE II AC 16 5P 4X2 TA", modCodTipoVehiculo: 1, marCodigoCore: 19, clase: "SEDAN" }],
+    );
+    const match = await resolveAigVehicleCatalog("token", "RENAULT", "STEPWAY INTENS FASE II AC 1.6 5P 4X2 TM");
+    expect(match).toEqual({ marCodigoCore: 19, modCodigoCore: 92, modCodTipoVehiculo: 1, clase: "SEDAN" });
+  });
+
+  it("NO empareja por transmisión si el catálogo tiene ambas variantes por separado (ambigüedad real)", async () => {
+    queue(
+      [{ marCodigoCore: 19, marNombre: "RENAULT" }],
+      [
+        { modCodigoCore: 72, modNombre: "SANDERO DYNAMIQUE AC 16 4P 4X2 TA", modCodTipoVehiculo: 1, marCodigoCore: 19, clase: "SEDAN" },
+        { modCodigoCore: 100, modNombre: "SANDERO DYNAMIQUE AC 16 4P 4X2 TM", modCodTipoVehiculo: 1, marCodigoCore: 19, clase: "SEDAN" },
+      ],
+    );
+    const match = await resolveAigVehicleCatalog("token", "RENAULT", "SANDERO DYNAMIQUE AC 1.6 4P 4X2 CVT");
+    expect(match).toBeNull();
+  });
 });

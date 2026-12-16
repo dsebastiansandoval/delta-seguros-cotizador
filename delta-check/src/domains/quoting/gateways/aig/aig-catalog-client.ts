@@ -42,6 +42,29 @@ function stripSingleLetterTokens(value: string): string {
     .join(" ");
 }
 
+/**
+ * Tercer caso puntual detectado (2026-12-16, cliente real): nuestro texto
+ * trae "RENAULT STEPWAY INTENS FASE II AC 1.6 5P 4X2 TM" pero el catálogo
+ * real de AIG para ese trim solo tiene la versión automática ("STEPWAY
+ * INTENS FASE II AC 16 5P 4X2 TA") — confirmado en vivo contra
+ * marcas/modelos reales de AIG, no existe entrada manual para ese modelo.
+ * La propia plataforma de AIG lo cotizó igual: el agente elige a mano el
+ * código más cercano, porque para la tarifa (modCodTipoVehiculo/clase) la
+ * transmisión no distingue. Se imita ese criterio, pero SOLO cuando, al
+ * ignorar el token de transmisión, queda una única coincidencia — si el
+ * catálogo tiene ambas variantes por separado (p.ej. "SANDERO DYNAMIQUE AC
+ * 16 4P 4X2" sí trae TM y TA como modelos distintos), la ambigüedad hace
+ * que esto no aplique y se siga reportando "no reconoce".
+ */
+const TRANSMISSION_TOKENS = new Set(["TM", "TA", "MT", "AT", "CVT"]);
+
+function ignoreTransmissionToken(value: string): string {
+  return value
+    .split(" ")
+    .filter((token) => !TRANSMISSION_TOKENS.has(token))
+    .join(" ");
+}
+
 async function fetchMarcas(token: string): Promise<AigMarca[] | null> {
   const result = await callAig("marcas/listar-marcas-aig", {
     method: "GET",
@@ -80,9 +103,15 @@ export async function resolveAigVehicleCatalog(
   if (!modelos) return null;
 
   const normalizedModel = normalize(model);
-  const modelMatch =
+  let modelMatch =
     modelos.find((m) => normalize(m.modNombre) === normalizedModel) ??
     modelos.find((m) => stripSingleLetterTokens(normalize(m.modNombre)) === stripSingleLetterTokens(normalizedModel));
+
+  if (!modelMatch) {
+    const target = ignoreTransmissionToken(stripSingleLetterTokens(normalizedModel));
+    const candidates = modelos.filter((m) => ignoreTransmissionToken(stripSingleLetterTokens(normalize(m.modNombre))) === target);
+    if (candidates.length === 1) modelMatch = candidates[0];
+  }
   if (!modelMatch) return null;
 
   return {
