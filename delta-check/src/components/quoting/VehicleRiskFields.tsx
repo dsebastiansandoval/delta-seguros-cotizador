@@ -184,6 +184,11 @@ export function VehicleRiskFields({
             {plateLookup.message.text}
           </p>
         )}
+        {plateLookup.pendingResult && (
+          <button type="button" onClick={plateLookup.applyPending} className="self-start text-xs text-link underline">
+            Usar {plateLookup.pendingResult.brand} {plateLookup.pendingResult.model} de la placa
+          </button>
+        )}
         {equisuizaVehicleLookup.message && (
           <p className={`text-xs ${equisuizaVehicleLookup.message.kind === "ok" ? "text-green-700" : "text-amber-700"}`}>
             {equisuizaVehicleLookup.message.text}

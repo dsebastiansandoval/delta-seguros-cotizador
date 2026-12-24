@@ -3,8 +3,11 @@
 import { useRef, useState, useTransition, type FocusEvent, type RefObject } from "react";
 import { lookupVehicleByPlate } from "@/actions/lookup.actions";
 import { provinceFromPlate } from "@/domains/lookup/plate-province";
+import type { VehiclePlateLookupResult } from "@/domains/lookup/gateways/vehicle-plate-lookup.gateway";
 
 const PLATE_FORMAT = /^[A-Za-z]{2,3}[\s-]?\d{3,4}$/;
+
+type FoundResult = Extract<VehiclePlateLookupResult, { status: "FOUND" }>;
 
 /**
  * Autocompletado automático de Marca/Modelo/Año/Color/Tipo al salir del
@@ -51,12 +54,32 @@ export function usePlateLookup({
   onFound?: () => void;
 }) {
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [pendingResult, setPendingResult] = useState<FoundResult | null>(null);
   const [pending, startTransition] = useTransition();
   const lastLookedUp = useRef<string | null>(null);
+  // Lo último que ESTE hook escribió en Marca/Modelo — permite distinguir
+  // "el campo tiene lo que yo mismo puse en una consulta anterior" (seguro
+  // de pisar de nuevo, ej. el agente corrigió la placa) de "el agente tipeó
+  // esto a mano" (no se pisa sin que lo pida, ver applyResult más abajo).
+  const lastWritten = useRef<{ brand: string; model: string } | null>(null);
+
+  function applyResult(result: FoundResult) {
+    if (brandRef.current) brandRef.current.value = result.brand;
+    if (modelRef.current) modelRef.current.value = result.model;
+    if (yearRef.current) yearRef.current.value = String(result.year);
+    if (colorRef?.current && result.color) {
+      colorRef.current.value = result.color;
+      colorRef.current.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    lastWritten.current = { brand: result.brand, model: result.model };
+    setPendingResult(null);
+    setMessage({ kind: "ok", text: `Encontrado: ${result.brand} ${result.model} ${result.year}` });
+  }
 
   function onBlur(event: FocusEvent<HTMLInputElement>) {
     const value = event.target.value.trim();
     setMessage(null);
+    setPendingResult(null);
     if (!value || !PLATE_FORMAT.test(value)) return;
     if (value === lastLookedUp.current) return;
 
@@ -74,13 +97,30 @@ export function usePlateLookup({
           // Caso borde: Equisuiza respondió ANTES que Ecuador y ya validó/
           // bloqueó estos campos — Equisuiza siempre manda, Ecuador no
           // sobrescribe (ver nota de skipVehicleFields arriba).
-          if (!skipVehicleFields?.()) {
-            if (brandRef.current) brandRef.current.value = result.brand;
-            if (modelRef.current) modelRef.current.value = result.model;
-            if (yearRef.current) yearRef.current.value = String(result.year);
-            if (colorRef?.current && result.color) {
-              colorRef.current.value = result.color;
-              colorRef.current.dispatchEvent(new Event("input", { bubbles: true }));
+          if (skipVehicleFields?.()) {
+            setMessage({ kind: "ok", text: `Encontrado: ${result.brand} ${result.model} ${result.year}` });
+          } else {
+            const currentBrand = brandRef.current?.value.trim() ?? "";
+            const currentModel = modelRef.current?.value.trim() ?? "";
+            // Caso real detectado en vivo (2026-12-23): un agente escribe
+            // Marca/Modelo a mano y DESPUÉS escribe/corrige la Placa — Ecuador
+            // encontraba un vehículo real distinto para esa placa y lo pisaba
+            // sin aviso. Solo se autocompleta si el campo está vacío o si lo
+            // que tiene es justo lo que este mismo hook puso antes (una
+            // consulta previa, no texto del agente) — si no, se deja
+            // "Encontrado: X" como sugerencia con un botón para aplicarla.
+            const safeToOverwrite =
+              (!currentBrand && !currentModel) ||
+              (currentBrand === lastWritten.current?.brand && currentModel === lastWritten.current?.model);
+
+            if (safeToOverwrite) {
+              applyResult(result);
+            } else {
+              setPendingResult(result);
+              setMessage({
+                kind: "error",
+                text: `Encontrado para esta placa: ${result.brand} ${result.model} ${result.year} — no se aplicó porque ya hay otros datos escritos`,
+              });
             }
           }
           // EcuadorAPI solo distingue LIVIANO/PICKUP (ver inferBodyType en el
@@ -90,7 +130,6 @@ export function usePlateLookup({
           // Provincia/Tipo de carrocería son campos propios nuestros (no de
           // Equisuiza), se completan sin importar el bloqueo de arriba.
           if (bodyTypeRef?.current && result.bodyType === "PICKUP") bodyTypeRef.current.value = "PICKUP";
-          setMessage({ kind: "ok", text: `Encontrado: ${result.brand} ${result.model} ${result.year}` });
           onFound?.();
         } else if (result.status === "NOT_FOUND") {
           setMessage({ kind: "error", text: "No se encontró esa placa — completa los datos a mano" });
@@ -103,5 +142,10 @@ export function usePlateLookup({
     });
   }
 
-  return { onBlur, message, pending };
+  /** Aplica a mano el resultado que se retuvo por haber datos distintos ya escritos — ver safeToOverwrite arriba. */
+  function applyPending() {
+    if (pendingResult) applyResult(pendingResult);
+  }
+
+  return { onBlur, message, pending, pendingResult, applyPending };
 }

@@ -845,6 +845,11 @@ export function NuevaCotizacionForm({
                 {plateLookup.message.text}
               </p>
             )}
+            {plateLookup.pendingResult && (
+              <button type="button" onClick={plateLookup.applyPending} className="self-start text-xs text-link underline">
+                Usar {plateLookup.pendingResult.brand} {plateLookup.pendingResult.model} de la placa
+              </button>
+            )}
           </label>
 
           <label className="flex flex-col gap-1 text-sm">
