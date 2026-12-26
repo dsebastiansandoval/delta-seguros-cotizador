@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition, type RefObject } from "react";
 import { lookupAigVehicleCatalog } from "@/actions/lookup.actions";
-import type { AigVehicleCatalogMatch } from "@/domains/quoting/gateways/aig/aig.types";
+import type { AigVehicleCatalogCandidate, AigVehicleCatalogMatch } from "@/domains/quoting/gateways/aig/aig.types";
 
 /**
  * Homologación marca+modelo contra el catálogo real de AIG al perder foco
@@ -27,6 +27,7 @@ export function useAigVehicleLookup({
   onResolved: (match: AigVehicleCatalogMatch) => void;
 }) {
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [candidates, setCandidates] = useState<AigVehicleCatalogCandidate[] | null>(null);
   const [pending, startTransition] = useTransition();
   const lastLookedUp = useRef<string | null>(null);
 
@@ -35,6 +36,7 @@ export function useAigVehicleLookup({
     const brand = brandRef.current?.value.trim();
     const model = modelRef.current?.value.trim();
     setMessage(null);
+    setCandidates(null);
     if (!brand || !model) return;
     const key = `${brand}|${model}`;
     if (key === lastLookedUp.current) return;
@@ -52,6 +54,12 @@ export function useAigVehicleLookup({
             modCodTipoVehiculo: result.modCodTipoVehiculo,
             clase: result.clase,
           });
+        } else if (result.status === "AMBIGUOUS") {
+          // Plan B: no se autoelige entre candidatos (ej. TM/TA del mismo
+          // trim) — se ofrecen para que el agente confirme cuál es, en vez
+          // de fallar directo como un "no reconoce" genuino.
+          setCandidates(result.candidates);
+          setMessage({ kind: "error", text: `AIG tiene ${result.candidates.length} coincidencias posibles — confirma cuál aplica` });
         } else if (result.status === "NOT_FOUND") {
           setMessage({ kind: "error", text: `AIG no reconoce "${brand} ${model}" en su catálogo` });
         } else if (result.status === "ERROR") {
@@ -63,10 +71,18 @@ export function useAigVehicleLookup({
     });
   }
 
+  /** El agente elige a mano entre los candidatos ambiguos (ver `candidates`). */
+  function choose(candidate: AigVehicleCatalogCandidate) {
+    setCandidates(null);
+    setMessage({ kind: "ok", text: `AIG reconoce: ${candidate.label}` });
+    onResolved(candidate.match);
+  }
+
   function reset() {
     lastLookedUp.current = null;
     setMessage(null);
+    setCandidates(null);
   }
 
-  return { onBlur, message, pending, reset };
+  return { onBlur, message, pending, reset, candidates, choose };
 }

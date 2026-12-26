@@ -106,4 +106,25 @@ describe("AigQuoteAdapter", () => {
     const result = await new AigQuoteAdapter().quote(baseRequest());
     expect(result).toMatchObject({ status: "ERROR", step: "catalog" });
   });
+
+  it("reporta ERROR de catálogo con los candidatos en el mensaje cuando hay ambigüedad (TM/TA)", async () => {
+    queue(
+      TOKEN_OK,
+      jsonResponse(200, { marcas: [{ marCodigoCore: 19, marNombre: "RENAULT" }] }),
+      jsonResponse(200, {
+        modelos: [
+          { modCodigoCore: 72, modNombre: "SANDERO DYNAMIQUE AC 16 4P 4X2 TA", modCodTipoVehiculo: 1, marCodigoCore: 19, clase: "SEDAN" },
+          { modCodigoCore: 100, modNombre: "SANDERO DYNAMIQUE AC 16 4P 4X2 TM", modCodTipoVehiculo: 1, marCodigoCore: 19, clase: "SEDAN" },
+        ],
+      }),
+    );
+    const result = await new AigQuoteAdapter().quote(
+      baseRequest({ vehicle: { ...baseRequest().vehicle, brand: "RENAULT", model: "SANDERO DYNAMIQUE AC 1.6 4P 4X2 CVT" } }),
+    );
+    expect(result).toMatchObject({ status: "ERROR", step: "catalog" });
+    if (result.status === "ERROR") {
+      expect(result.message).toContain("SANDERO DYNAMIQUE AC 16 4P 4X2 TA");
+      expect(result.message).toContain("SANDERO DYNAMIQUE AC 16 4P 4X2 TM");
+    }
+  });
 });

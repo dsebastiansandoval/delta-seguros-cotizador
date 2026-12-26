@@ -264,6 +264,16 @@ export function VehicleRiskFields({
             {aigVehicleLookup.message.text}
           </p>
         )}
+        {aigVehicleLookup.candidates?.map((candidate) => (
+          <button
+            key={candidate.label}
+            type="button"
+            onClick={() => aigVehicleLookup.choose(candidate)}
+            className="self-start text-xs text-link underline"
+          >
+            Usar {candidate.label}
+          </button>
+        ))}
         <input type="hidden" name={`equisuizaCodMarca${suffix}`} value={equisuizaCodMarca} readOnly />
         <input type="hidden" name={`equisuizaCodModeloBase${suffix}`} value={equisuizaCodModeloBase} readOnly />
         <input type="hidden" name={`equisuizaCodTipo${suffix}`} value={equisuizaCodTipo} readOnly />

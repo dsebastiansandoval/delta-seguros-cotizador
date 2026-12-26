@@ -45,12 +45,20 @@ export class AigQuoteAdapter {
     if (!tokenResult.ok) return { status: "ERROR", step: "token", message: tokenResult.message };
     const { token } = tokenResult;
 
-    const vehicleMatch = input.vehicle.cachedCatalogMatch ?? (await resolveAigVehicleCatalog(token, input.vehicle.brand, input.vehicle.model));
+    let vehicleMatch = input.vehicle.cachedCatalogMatch ?? null;
+    let ambiguousLabels: string[] | undefined;
+    if (!vehicleMatch) {
+      const resolution = await resolveAigVehicleCatalog(token, input.vehicle.brand, input.vehicle.model);
+      if (resolution.status === "MATCHED") vehicleMatch = resolution.match;
+      else if (resolution.status === "AMBIGUOUS") ambiguousLabels = resolution.candidates.map((c) => c.label);
+    }
     if (!vehicleMatch) {
       return {
         status: "ERROR",
         step: "catalog",
-        message: `AIG no reconoce la marca/modelo "${input.vehicle.brand} ${input.vehicle.model}" en su catálogo`,
+        message: ambiguousLabels
+          ? `AIG tiene ${ambiguousLabels.length} coincidencias posibles para "${input.vehicle.brand} ${input.vehicle.model}" (${ambiguousLabels.join(" / ")}) — confirma cuál aplica en Marca/Modelo`
+          : `AIG no reconoce la marca/modelo "${input.vehicle.brand} ${input.vehicle.model}" en su catálogo`,
       };
     }
 

@@ -16,7 +16,7 @@ import {
 } from "@/domains/quoting/gateways/equisuiza/equisuiza-quote.adapter";
 import { generateAigToken } from "@/domains/quoting/gateways/aig/aig-http";
 import { resolveAigVehicleCatalog } from "@/domains/quoting/gateways/aig/aig-catalog-client";
-import type { AigVehicleCatalogMatch } from "@/domains/quoting/gateways/aig/aig.types";
+import type { AigVehicleCatalogCandidate, AigVehicleCatalogMatch } from "@/domains/quoting/gateways/aig/aig.types";
 import { audit } from "@/domains/shared/audit";
 import { rateLimit } from "@/lib/rate-limit";
 import { env } from "@/lib/env";
@@ -185,7 +185,12 @@ export async function lookupEquisuizaVehicleByPlate(plate: string): Promise<
 export async function lookupAigVehicleCatalog(
   brand: string,
   model: string,
-): Promise<{ status: "NOT_CONFIGURED" | "NOT_FOUND" } | { status: "ERROR"; message: string } | ({ status: "FOUND" } & AigVehicleCatalogMatch)> {
+): Promise<
+  | { status: "NOT_CONFIGURED" | "NOT_FOUND" }
+  | { status: "ERROR"; message: string }
+  | { status: "AMBIGUOUS"; candidates: AigVehicleCatalogCandidate[] }
+  | ({ status: "FOUND" } & AigVehicleCatalogMatch)
+> {
   const session = await requirePermission("quote:create");
   await rateLimit(`lookup:${session.userId}`, { limit: 20, window: "1 m" });
 
@@ -194,8 +199,9 @@ export async function lookupAigVehicleCatalog(
   const tokenResult = await generateAigToken();
   if (!tokenResult.ok) return { status: "ERROR", message: tokenResult.message };
 
-  const match = await resolveAigVehicleCatalog(tokenResult.token, brand, model);
-  if (!match) return { status: "NOT_FOUND" };
+  const resolution = await resolveAigVehicleCatalog(tokenResult.token, brand, model);
+  if (resolution.status === "NOT_FOUND") return { status: "NOT_FOUND" };
+  if (resolution.status === "AMBIGUOUS") return { status: "AMBIGUOUS", candidates: resolution.candidates };
 
   await withOrganization(session.organizationId, (tx) =>
     audit(tx, {
@@ -207,7 +213,7 @@ export async function lookupAigVehicleCatalog(
     }),
   );
 
-  return { status: "FOUND", ...match };
+  return { status: "FOUND", ...resolution.match };
 }
 
 /**

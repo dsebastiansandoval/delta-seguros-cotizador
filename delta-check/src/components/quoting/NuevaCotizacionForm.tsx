@@ -922,6 +922,16 @@ export function NuevaCotizacionForm({
                 {aigVehicleLookup1.message.text}
               </p>
             )}
+            {aigVehicleLookup1.candidates?.map((candidate) => (
+              <button
+                key={candidate.label}
+                type="button"
+                onClick={() => aigVehicleLookup1.choose(candidate)}
+                className="self-start text-xs text-link underline"
+              >
+                Usar {candidate.label}
+              </button>
+            ))}
             <input type="hidden" name="equisuizaCodMarca1" value={equisuizaCodMarca} readOnly />
             <input type="hidden" name="equisuizaCodModeloBase1" value={equisuizaCodModeloBase} readOnly />
             <input type="hidden" name="equisuizaCodTipo1" value={equisuizaCodTipo} readOnly />

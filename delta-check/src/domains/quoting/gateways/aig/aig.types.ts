@@ -72,6 +72,21 @@ export type AigVehicleCatalogMatch = {
   clase: string;
 };
 
+/** Una opción candidata cuando hay ambigüedad (ver AigVehicleCatalogResolution) — `label` es el `modNombre` real de AIG, para que el agente elija a ojo. */
+export type AigVehicleCatalogCandidate = { label: string; match: AigVehicleCatalogMatch };
+
+/**
+ * Resultado de `resolveAigVehicleCatalog` — "plan B" cuando no hay match
+ * exacto: en vez de fallar siempre igual, distingue el caso real de
+ * ambigüedad (2+ candidatos posibles, p.ej. TM/TA del mismo trim) de un
+ * "no existe" genuino, para que la UI pueda ofrecerle los candidatos al
+ * agente (ver useAigVehicleLookup.ts) en vez de solo mostrar "no reconoce".
+ */
+export type AigVehicleCatalogResolution =
+  | { status: "MATCHED"; match: AigVehicleCatalogMatch }
+  | { status: "AMBIGUOUS"; candidates: AigVehicleCatalogCandidate[] }
+  | { status: "NOT_FOUND" };
+
 // --- Obtener Planes — POST ws-broker/planes-aig-auto (iGAuto) ---
 export type AigPlanesAutoRequest = {
   empresa: "AIGMETROPOLITANA";

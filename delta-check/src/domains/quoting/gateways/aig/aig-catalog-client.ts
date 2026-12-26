@@ -1,6 +1,6 @@
 import { callAig } from "./aig-http";
 import { env } from "@/lib/env";
-import type { AigMarca, AigModelo, AigVehicleCatalogMatch } from "./aig.types";
+import type { AigMarca, AigModelo, AigVehicleCatalogResolution } from "./aig.types";
 
 /**
  * Homologación de marca/modelo contra el catálogo real de AIG — a
@@ -87,37 +87,45 @@ async function fetchModelos(token: string, marCodigoCore: number): Promise<AigMo
   return Array.isArray(data?.modelos) ? data.modelos : null;
 }
 
-/** `null` cuando la marca o el modelo no tienen una coincidencia exacta (normalizada) en el catálogo de AIG. */
-export async function resolveAigVehicleCatalog(
-  token: string,
-  brand: string,
-  model: string,
-): Promise<AigVehicleCatalogMatch | null> {
+/**
+ * "NOT_FOUND" cuando la marca no existe, el catálogo no responde, o el
+ * modelo no tiene ninguna coincidencia ni ambigua. "AMBIGUOUS" es el "plan
+ * B" (2026-12-26, pedido de David tras el caso Stepway Intens Fase II que
+ * seguía fallando en vivo): cuando ignorar el token de transmisión deja 2+
+ * candidatos (p.ej. el catálogo real de AIG trae TM y TA por separado para
+ * el mismo trim), en vez de rendirse igual que un "no existe" genuino, se
+ * devuelven los candidatos para que la UI deje al agente elegir con un
+ * clic (ver useAigVehicleLookup.ts) — nunca se autoelige entre ellos.
+ */
+export async function resolveAigVehicleCatalog(token: string, brand: string, model: string): Promise<AigVehicleCatalogResolution> {
   const marcas = await fetchMarcas(token);
-  if (!marcas) return null;
+  if (!marcas) return { status: "NOT_FOUND" };
 
   const brandMatch = marcas.find((m) => normalize(m.marNombre) === normalize(brand));
-  if (!brandMatch) return null;
+  if (!brandMatch) return { status: "NOT_FOUND" };
 
   const modelos = await fetchModelos(token, brandMatch.marCodigoCore);
-  if (!modelos) return null;
+  if (!modelos) return { status: "NOT_FOUND" };
+
+  const toMatch = (m: AigModelo) => ({
+    marCodigoCore: brandMatch.marCodigoCore,
+    modCodigoCore: m.modCodigoCore,
+    modCodTipoVehiculo: m.modCodTipoVehiculo,
+    clase: m.clase,
+  });
 
   const normalizedModel = normalize(model);
-  let modelMatch =
+  const modelMatch =
     modelos.find((m) => normalize(m.modNombre) === normalizedModel) ??
     modelos.find((m) => stripSingleLetterTokens(normalize(m.modNombre)) === stripSingleLetterTokens(normalizedModel));
 
-  if (!modelMatch) {
-    const target = ignoreTransmissionToken(stripSingleLetterTokens(normalizedModel));
-    const candidates = modelos.filter((m) => ignoreTransmissionToken(stripSingleLetterTokens(normalize(m.modNombre))) === target);
-    if (candidates.length === 1) modelMatch = candidates[0];
-  }
-  if (!modelMatch) return null;
+  if (modelMatch) return { status: "MATCHED", match: toMatch(modelMatch) };
 
-  return {
-    marCodigoCore: brandMatch.marCodigoCore,
-    modCodigoCore: modelMatch.modCodigoCore,
-    modCodTipoVehiculo: modelMatch.modCodTipoVehiculo,
-    clase: modelMatch.clase,
-  };
+  const target = ignoreTransmissionToken(stripSingleLetterTokens(normalizedModel));
+  const candidates = modelos.filter((m) => ignoreTransmissionToken(stripSingleLetterTokens(normalize(m.modNombre))) === target);
+  if (candidates.length === 1) return { status: "MATCHED", match: toMatch(candidates[0]) };
+  if (candidates.length > 1) {
+    return { status: "AMBIGUOUS", candidates: candidates.map((m) => ({ label: m.modNombre, match: toMatch(m) })) };
+  }
+  return { status: "NOT_FOUND" };
 }
