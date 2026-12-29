@@ -1,19 +1,28 @@
 # Proxy de IP fija para AIG
 
-> **Estado (29-dic-2026): pasos 1-7 ya hechos y probados en vivo.** La
+> **Estado (29-dic-2026): proxy completo y en producción en staging.** La
 > instancia `aig-static-ip-proxy` existe con IP estática **`13.219.121.21`**
-> (esta es la IP que se le da a Wilber/AIG para el whitelist). nginx y
-> certbot instalados, firewall con 80/443/22 abierto, config interina (HTTP,
-> sin TLS todavía) escrita y probada: sin el header `X-Proxy-Secret` nginx
-> bloquea con 403 propio; con el header correcto, la petición sí llega hasta
-> `middleware-preproduccion.portalaig.com` (se confirmó por los headers de
-> CloudFront de AIG en la respuesta) — AIG todavía responde 403 porque esta
-> IP no está whitelisteada de su lado aún, eso es lo esperado hasta que
-> activen el acceso. `AIG_PROXY_SECRET` ya está cargado en Vercel
-> (Preview/staging y Production). **Falta:** acceso al DNS de
-> `deltaseguros.com.ec` para el registro `A` del subdominio (paso 3,
-> pendiente de que se lo den a David) y correr certbot (paso 6) una vez
-> resuelva — recién ahí se cambia `AIG_BASE_URL` en Vercel (paso 8).
+> (esta es la IP que se le dio a Wilber/AIG para el whitelist). DNS del
+> subdominio `aig-proxy.deltaseguros.com.ec` ya resuelve a esa IP, certbot
+> emitió el certificado TLS real (`certbot --nginx`, renovación automática
+> programada) y nginx redirige HTTP→HTTPS. `AIG_PROXY_SECRET` y
+> `AIG_BASE_URL=https://aig-proxy.deltaseguros.com.ec` ya están cargados en
+> Vercel (Preview/staging y Production); **staging ya fue redeployado y
+> verificado en vivo**: en "Configurar oferta" de una cotización real, el
+> botón "Obtener planes AIG" dispara la llamada desde el servidor de Vercel
+> (visible en el access log de nginx, request con `User-Agent: node`) a
+> través del proxy — nginx valida el secreto y reenvía a
+> `middleware-preproduccion.portalaig.com`; AIG todavía responde 403 (mismo
+> status de siempre) porque esta IP aún no está whitelisteada de su lado,
+> pero ahora llega correctamente hasta su infraestructura real (confirmado
+> por los headers de CloudFront y por el tamaño exacto de la respuesta
+> comprimida, igual al de una réplica manual con `curl --compressed`).
+> **Falta:** (1) que Wilber/AIG activen el whitelist de `13.219.121.21` —
+> recién ahí "Obtener planes AIG" debería devolver cotizaciones reales en
+> vez de 403; (2) redeploy de **Production** (el env var ya está seteado
+> ahí, pero el último deploy de producción tiene ~25 días y no se forzó un
+> redeploy para no sacar código de `main` sin pedir confirmación — avisar a
+> David antes de hacerlo).
 
 AIG exige whitelistear la IP de origen de los servidores que consumen su API
 (correo de Wilber Íñiguez, 29-dic-2026). Vercel no da IP de salida fija en
