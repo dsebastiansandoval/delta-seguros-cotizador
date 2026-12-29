@@ -1,5 +1,20 @@
 # Proxy de IP fija para AIG
 
+> **Estado (29-dic-2026): pasos 1-7 ya hechos y probados en vivo.** La
+> instancia `aig-static-ip-proxy` existe con IP estática **`13.219.121.21`**
+> (esta es la IP que se le da a Wilber/AIG para el whitelist). nginx y
+> certbot instalados, firewall con 80/443/22 abierto, config interina (HTTP,
+> sin TLS todavía) escrita y probada: sin el header `X-Proxy-Secret` nginx
+> bloquea con 403 propio; con el header correcto, la petición sí llega hasta
+> `middleware-preproduccion.portalaig.com` (se confirmó por los headers de
+> CloudFront de AIG en la respuesta) — AIG todavía responde 403 porque esta
+> IP no está whitelisteada de su lado aún, eso es lo esperado hasta que
+> activen el acceso. `AIG_PROXY_SECRET` ya está cargado en Vercel
+> (Preview/staging y Production). **Falta:** acceso al DNS de
+> `deltaseguros.com.ec` para el registro `A` del subdominio (paso 3,
+> pendiente de que se lo den a David) y correr certbot (paso 6) una vez
+> resuelva — recién ahí se cambia `AIG_BASE_URL` en Vercel (paso 8).
+
 AIG exige whitelistear la IP de origen de los servidores que consumen su API
 (correo de Wilber Íñiguez, 29-dic-2026). Vercel no da IP de salida fija en
 los planes Hobby/Pro normales — la opción nativa de Vercel ("Static IPs",
