@@ -1,0 +1,50 @@
+# Proxy reverso de IP fija para las llamadas salientes a AIG.
+#
+# Por qué existe: Vercel (plan Hobby/Pro normal) no da IP de salida fija —
+# usa un pool compartido que cambia. AIG exige whitelistear la IP de origen
+# para activar la conexión (ver correo de Wilber Íñiguez, 29-dic-2026). Este
+# servidor (una instancia mínima de AWS Lightsail con IP estática) recibe las
+# llamadas de nuestra app y las reenvía a AIG con SU propia IP, que es la que
+# se le da a AIG para el whitelist.
+#
+# Reemplaza antes de usar:
+#   - __PROXY_DOMAIN__   → el dominio de este proxy (ej. aig-proxy.deltaseguros.com.ec)
+#   - __PROXY_SECRET__   → el mismo valor que AIG_PROXY_SECRET en Vercel
+#   - __AIG_UPSTREAM__   → el host real de AIG (middleware-preproduccion.portalaig.com,
+#                          o el de producción cuando AIG lo active)
+
+server {
+    listen 443 ssl;
+    server_name __PROXY_DOMAIN__;
+
+    # Certbot (Let's Encrypt) rellena estas dos líneas al correr
+    # `certbot --nginx -d __PROXY_DOMAIN__` — no hace falta tocarlas a mano.
+    # ssl_certificate     /etc/letsencrypt/live/__PROXY_DOMAIN__/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/__PROXY_DOMAIN__/privkey.pem;
+
+    # Sin esto, cualquiera que encuentre el dominio podría usar este servidor
+    # para pegarle a la API de AIG a nuestro nombre — no hay credenciales
+    # propias aquí (las manda la app en cada request), pero sí consumiría
+    # nuestra cuota y podría disparar bloqueos de AIG por abuso ajeno.
+    if ($http_x_proxy_secret != "__PROXY_SECRET__") {
+        return 403;
+    }
+
+    location / {
+        proxy_pass https://__AIG_UPSTREAM__;
+        proxy_ssl_server_name on;
+        proxy_set_header Host __AIG_UPSTREAM__;
+        proxy_set_header X-Real-IP $remote_addr;
+
+        # AIG puede tardar — mismo margen que el timeout de 10s del cliente
+        # HTTP en aig-http.ts, con algo de colchón.
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 15s;
+    }
+}
+
+server {
+    listen 80;
+    server_name __PROXY_DOMAIN__;
+    return 301 https://$host$request_uri;
+}

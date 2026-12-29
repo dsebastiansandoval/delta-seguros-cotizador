@@ -31,6 +31,7 @@ export async function callAig(
         Accept: "application/json",
         "x-emp-codigo": env.AIG_EMPRESA,
         "x-plataforma": "WEB",
+        ...(env.AIG_PROXY_SECRET ? { "X-Proxy-Secret": env.AIG_PROXY_SECRET } : {}),
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
       },
       body: options.method === "POST" ? JSON.stringify(options.body) : undefined,

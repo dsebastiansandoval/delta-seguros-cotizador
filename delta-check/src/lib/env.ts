@@ -71,9 +71,15 @@ const envSchema = z.object({
   // AIG_CORREO_USUARIO no es sensible — solo marca qué cuenta de pruebas usar.
   // Opcional igual que las demás integraciones: sin esto, el gateway devuelve
   // NOT_CONFIGURED y AIG sigue cotizándose a mano, como hoy.
+  // AIG_BASE_URL puede apuntar directo al middleware o a nuestro proxy de IP
+  // fija (ver infra/aig-static-ip-proxy/) si AIG exige whitelist de IP de
+  // origen. AIG_PROXY_SECRET es opcional: solo aplica si se usa el proxy, para
+  // que no quede como relay abierto hacia AIG — se manda como header y el
+  // proxy lo valida antes de reenviar.
   AIG_BASE_URL: z.string().default("https://middleware-preproduccion.portalaig.com"),
   AIG_CORREO_USUARIO: z.string().optional(),
   AIG_EMPRESA: z.string().default("AIGMETROPOLITANA"),
+  AIG_PROXY_SECRET: z.string().optional(),
 
   // Generali — cotización de Autos por API ("API - Tarificador", sandbox DEV,
   // dic-2026, Pamela Caviedes). Autenticación con correo + clave que Generali
