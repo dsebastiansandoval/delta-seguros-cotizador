@@ -149,8 +149,9 @@ const API_FETCH_ACTIONS: Record<string, { action: ApiSyncAction; label: string }
  * bloque de error permanente en la grilla (la columna igual queda oculta de
  * la comparativa del cliente vía `apiBlocked`/`included`, ver offer.service.ts).
  */
-function ApiFetchButton({ quoteId, code }: { quoteId: string; code: string }) {
+function ApiFetchButton({ quoteId, code, label }: { quoteId: string; code: string; label?: string }) {
   const config = API_FETCH_ACTIONS[code];
+  const buttonLabel = label ?? config.label;
   const [state, dispatch, pending] = useActionState<ActionResult<ApiSyncResult> | null, FormData>(config.action, null);
   const [toastVisible, setToastVisible] = useState(false);
   // "Ajustar estado durante el render" (no en un efecto) cuando `state`
@@ -188,7 +189,7 @@ function ApiFetchButton({ quoteId, code }: { quoteId: string; code: string }) {
             className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
           />
         )}
-        {pending ? "Cotizando…" : config.label}
+        {pending ? "Cotizando…" : buttonLabel}
       </button>
       {state && (
         <div
@@ -302,7 +303,13 @@ function AnnualGrid({ config }: { config: OfferConfiguration }) {
                   onChange={(e) => setIncluded((prev) => new Map(prev).set(c.insurerId, e.target.checked))}
                 />
                 {c.settings.apiBlocked && (
-                  <div className="mt-1 text-[10px] font-semibold text-bad">{c.settings.apiBlockReason ?? "No se pudo cotizar — bloqueado"}</div>
+                  <div className="mt-1 flex flex-col items-center gap-1">
+                    <div className="text-[10px] font-semibold text-bad">{c.settings.apiBlockReason ?? "No se pudo cotizar — bloqueado"}</div>
+                    {/* Sin esto, un bloqueo (p.ej. catálogo de Equisuiza sin esa placa) quedaba
+                        permanente: el checkbox deshabilitado nunca deja re-chequear la aseguradora,
+                        así que no había forma de reintentar si el dato externo se corrige después. */}
+                    {c.isApiQuotable && <ApiFetchButton quoteId={config.quote.id} code={c.code} label="Reintentar" />}
+                  </div>
                 )}
               </td>
             ))}
