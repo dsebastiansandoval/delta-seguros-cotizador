@@ -22,10 +22,17 @@ function sidebarGroups(access: AuthorizedSession | null): NavGroup[] {
   const canSeeAdmin =
     access?.permissions.has("user:manage") ||
     access?.permissions.has("rate:edit") ||
-    access?.permissions.has("quote:read_all");
+    access?.permissions.has("quote:read_all") ||
+    access?.permissions.has("kpi:configure") ||
+    access?.permissions.has("kpi:evaluate");
   return [
   {
-    links: [{ href: "/dashboard", label: "Dashboard" }],
+    links: [
+      { href: "/dashboard", label: "Dashboard" },
+      // Solo el propio colaborador evaluado (AGENTE) ve su bono — nunca
+      // gerencia desde acá, que tiene su propio dashboard en Administración.
+      ...(access?.permissions.has("kpi:read_own") ? [{ href: "/dashboard/kpi", label: "Mis KPIs", activePrefix: "/dashboard/kpi" }] : []),
+    ],
   },
   {
     label: "Portafolio",
@@ -79,6 +86,15 @@ function sidebarGroups(access: AuthorizedSession | null): NavGroup[] {
             access?.permissions.has("quote:read_all")
               ? { href: "/back-office", label: "Back-office", activePrefix: "/back-office" }
               : { href: "#", label: "Back-office", disabled: true },
+            ...(access?.permissions.has("kpi:configure")
+              ? [{ href: "/admin/kpi/configuracion", label: "KPIs — Configuración", activePrefix: "/admin/kpi/configuracion" }]
+              : []),
+            ...(access?.permissions.has("kpi:evaluate")
+              ? [
+                  { href: "/admin/kpi/evaluacion", label: "KPIs — Evaluación", activePrefix: "/admin/kpi/evaluacion" },
+                  { href: "/admin/kpi/dashboard", label: "KPIs — Dashboard", activePrefix: "/admin/kpi/dashboard" },
+                ]
+              : []),
           ],
         },
       ]

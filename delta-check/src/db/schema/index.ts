@@ -9,3 +9,4 @@ export * from "./quoting";
 export * from "./policies";
 export * from "./compliance";
 export * from "./settings";
+export * from "./kpi";

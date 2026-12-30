@@ -102,3 +102,24 @@ export const arcoRequestStatusEnum = pgEnum("arco_request_status", [
   "COMPLETADA",
   "RECHAZADA",
 ]);
+
+/**
+ * KPIs y remuneración variable (Beta 1.0, dic-2026/ene-2027) — ver
+ * KPIS-REMUNERACION-VARIABLE.md (raíz del repo) por la especificación
+ * completa y `src/db/schema/kpi.ts` por el esquema. Fase 1: ABIERTO →
+ * CORTE_CONGELADO → PENDIENTE_REVISION → APROBADO. ENCUESTA_ENVIADA/
+ * NOTIFICADO/EXPORTADO son de Fase 2 (automatización de encuestas/correos/
+ * nómina) — se incluyen ya en el enum para no tener que migrarlo después.
+ */
+export const kpiCycleStatusEnum = pgEnum("kpi_cycle_status", [
+  "ABIERTO",
+  "ENCUESTA_ENVIADA",
+  "CORTE_CONGELADO",
+  "PENDIENTE_REVISION",
+  "APROBADO",
+  "NOTIFICADO",
+  "EXPORTADO",
+]);
+
+/** De dónde sale la nota de un indicador — MANUAL (Diego, pantalla de evaluación), SURVEY (encuesta a freelance) o LEADS (conteo de ventas de Jorge). En Fase 1, SURVEY/LEADS se digitan a mano (ver kpiResult.sourceSnapshot). */
+export const kpiIndicatorSourceEnum = pgEnum("kpi_indicator_source", ["MANUAL", "SURVEY", "LEADS"]);

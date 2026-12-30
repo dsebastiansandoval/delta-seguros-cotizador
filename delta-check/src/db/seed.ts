@@ -85,6 +85,9 @@ async function seedRoles() {
     "user:manage",
     "user:impersonate", // "Ver como este usuario" en /admin/usuarios — solo ADMIN/PLATFORM_ADMIN
     "org:manage", // PLATFORM_ADMIN
+    "kpi:configure", // sueldo fijo, tasa de bono, indicadores/pesos — dato protegido, solo ADMIN/PLATFORM_ADMIN
+    "kpi:evaluate", // las 13 notas gerenciales + aprobar ciclo
+    "kpi:read_own", // un AGENTE ve solo su propio resultado/bono aprobado
   ];
   await db
     .insert(permissions)
@@ -108,6 +111,7 @@ async function seedRoles() {
       "claim:manage",
       "compliance:manage",
       "client:read_pii",
+      "kpi:evaluate",
     ],
     AGENTE: [
       "quote:create",
@@ -117,6 +121,7 @@ async function seedRoles() {
       "policy:manage",
       "claim:manage",
       "client:read_pii",
+      "kpi:read_own",
     ],
     // Cuenta externa: solo cotiza lo suyo, con "Vendedor" fijo a su propio
     // nombre (ni quote:assign_vendor ni quote:select_vendor) — no ve
