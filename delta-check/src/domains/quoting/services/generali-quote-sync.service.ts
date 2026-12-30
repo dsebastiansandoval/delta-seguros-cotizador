@@ -6,6 +6,7 @@ import { clients, vehicles } from "@/db/schema/clients";
 import { GeneraliQuoteAdapter } from "../gateways/generali/generali-quote.adapter";
 import type { GeneraliQuoteRequest, GeneraliQuoteResult } from "../gateways/generali/generali.types";
 import { comparisonService } from "./comparison.service";
+import { agentFacingMessage } from "./insurer-error-message";
 
 export type GeneraliSyncRiskResult = {
   riskNumber: number;
@@ -135,7 +136,12 @@ export const generaliQuoteSyncService = {
     // 2026-12-11): si no se cotizaron TODOS los riesgos, se oculta la columna
     // completa en vez de mezclar precios parciales con mensajes de error.
     const allQuoted = riskResults.length > 0 && riskResults.every((r) => r.status === "QUOTED");
-    const apiBlockReason = allQuoted ? null : (riskResults.find((r) => r.message)?.message ?? "Generali no pudo cotizar todos los riesgos");
+    const blockingResult = riskResults.find((r) => r.status !== "QUOTED");
+    const apiBlockReason = allQuoted
+      ? null
+      : blockingResult
+        ? agentFacingMessage("GENERALI", blockingResult.status, blockingResult.message)
+        : "Generali no pudo cotizar todos los riesgos";
     await tx
       .update(quoteInsurerSettings)
       .set({

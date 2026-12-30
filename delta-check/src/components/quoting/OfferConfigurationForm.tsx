@@ -5,6 +5,7 @@ import { fetchAigQuote, fetchEquisuizaQuote, fetchGeneraliQuote, previewKmRate, 
 import type { ActionResult } from "@/actions/quote.actions";
 import type { ConfigurationColumn, OfferConfiguration } from "@/domains/quoting/offer/offer.service";
 import { KM_BRACKETS, KM_BRACKET_LABELS } from "@/domains/quoting/constants";
+import { agentFacingMessage } from "@/domains/quoting/services/insurer-error-message";
 import { centsToDollars, dollarsToCents, formatUSD } from "@/domains/shared/money";
 
 const cellInput = "w-full rounded-md border border-border bg-surface px-2 py-1 text-xs";
@@ -201,7 +202,7 @@ function ApiFetchButton({ quoteId, code, label }: { quoteId: string; code: strin
             <ul>
               {state.value.risks.map((r) => (
                 <li key={r.riskNumber} className={r.status === "QUOTED" ? "text-good" : "text-bad"}>
-                  Riesgo {r.riskNumber}: {r.status === "QUOTED" ? "cotizado" : r.message ?? r.status}
+                  Riesgo {r.riskNumber}: {r.status === "QUOTED" ? "cotizado" : agentFacingMessage(code, r.status, r.message)}
                 </li>
               ))}
             </ul>

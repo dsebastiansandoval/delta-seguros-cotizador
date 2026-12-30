@@ -6,6 +6,7 @@ import { clients, vehicles } from "@/db/schema/clients";
 import { EquisuizaQuoteAdapter } from "../gateways/equisuiza/equisuiza-quote.adapter";
 import type { EquisuizaQuoteRequest, EquisuizaQuoteResult } from "../gateways/equisuiza/equisuiza.types";
 import { comparisonService } from "./comparison.service";
+import { agentFacingMessage } from "./insurer-error-message";
 
 export type EquisuizaSyncRiskResult = {
   riskNumber: number;
@@ -200,7 +201,12 @@ export const equisuizaQuoteSyncService = {
     // error (pedido del equipo de Equisuiza, reunión 2026-12-11) —
     // `saveConfiguration` (offer.service.ts) también lo hace valer server-side.
     const allQuoted = riskResults.length > 0 && riskResults.every((r) => r.status === "QUOTED");
-    const apiBlockReason = allQuoted ? null : (riskResults.find((r) => r.message)?.message ?? "Equisuiza no pudo cotizar todos los riesgos");
+    const blockingResult = riskResults.find((r) => r.status !== "QUOTED");
+    const apiBlockReason = allQuoted
+      ? null
+      : blockingResult
+        ? agentFacingMessage("SESA", blockingResult.status, blockingResult.message)
+        : "Equisuiza no pudo cotizar todos los riesgos";
     await tx
       .update(quoteInsurerSettings)
       .set({
