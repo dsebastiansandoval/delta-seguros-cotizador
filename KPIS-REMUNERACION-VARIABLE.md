@@ -16,6 +16,7 @@ Fuente: "Especificación técnica para David — KPIs y remuneración variable (
 4. El permiso para configurar sueldo fijo (dato protegido) es **solo `ADMIN`/`PLATFORM_ADMIN`**. El usuario `info@deltaseguros.com.ec` (usado por el equipo para probar conexiones con APIs de aseguradoras) se degrada de `ADMIN` a `SUPERVISOR` en producción para que no quede con acceso a sueldos, sin perder su capacidad de cotizar/probar APIs.
 5. Calendario: envío de encuesta día 20 09:00, corte día 27 23:59:59, zona `America/Guayaquil`.
 6. El boceto previo sin terminar (rama local `feature/desempeno-agentes`, nunca pusheada) **no se usa como base** — su tabla `agentFreelancers` es 1 freelance→1 agente, pero la especificación real exige muchos a muchos (ver sección 11 abajo). Se construye directo sobre `staging`.
+7. Copia *soft* de identidad hacia staging: `npm run db:seed:kpi-from-prod` (`delta-check/src/db/kpi-seed-from-prod.ts`), corrido por David con `PROD_DATABASE_URL="postgres://...prod..." npm run db:seed:kpi-from-prod` — nunca se le pasa la connection string de producción al asistente. Copia solo email/nombre/rol/ramos de los 4 `AGENTE` + `info@deltaseguros.com.ec`, sin clave ni datos de negocio; para probar en staging se usa "Ver como este usuario" (`user:impersonate`). Solo lee de producción, nunca escribe ahí.
 
 ## 1. Alcance y criterios aprobados
 
