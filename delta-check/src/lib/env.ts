@@ -96,6 +96,20 @@ const envSchema = z.object({
   GENERALI_BROKER_CODE: z.string().optional(),
   GENERALI_PRODUCT_CODE: z.string().default("89"),
 
+  // Atlántida — cotización de Autos por API (ambiente no productivo, dic-2026,
+  // Lorena). Autenticación OAuth2 client_credentials contra Cognito
+  // (ATLANTIDA_TOKEN_URL) con ATLANTIDA_CLIENT_ID/SECRET, ambos secretos: solo
+  // en Vercel/.env.local, nunca en el repo. ATLANTIDA_BROKER_RUC y
+  // ATLANTIDA_BROKER_BRANCH son fijos del bróker (Delta), no secretos — se
+  // mandan tal cual en cada request. Sin client id/secret, el gateway
+  // devuelve NOT_CONFIGURED y Atlántida sigue cotizándose a mano, como hoy.
+  ATLANTIDA_BASE_URL: z.string().default("https://nonprod-api-auto.segurosatlantida.ec/general-services-hdi/autoQuoteLT"),
+  ATLANTIDA_TOKEN_URL: z.string().default("https://nonprod-api-auto.auth.us-east-1.amazoncognito.com/oauth2/token"),
+  ATLANTIDA_CLIENT_ID: z.string().optional(),
+  ATLANTIDA_CLIENT_SECRET: z.string().optional(),
+  ATLANTIDA_BROKER_RUC: z.string().optional(),
+  ATLANTIDA_BROKER_BRANCH: z.string().optional(),
+
   // Adjuntos de Siniestros (AWS S3, Workstream F.1/E.5 de la reunión 6-nov).
   // Opcionales en conjunto: sin las 4, la sección de adjuntos se oculta/avisa
   // "no configurado" en vez de romper la página — mismo criterio que el

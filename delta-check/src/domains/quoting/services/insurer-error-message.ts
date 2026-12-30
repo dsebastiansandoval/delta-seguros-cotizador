@@ -2,6 +2,7 @@ const INSURER_DISPLAY_NAMES: Record<string, string> = {
   AIG: "AIG",
   SESA: "Equisuiza",
   GENERALI: "Generali",
+  ATLANTIDA: "Atlántida",
 };
 
 /**

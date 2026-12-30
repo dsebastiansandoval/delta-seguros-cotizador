@@ -25,7 +25,7 @@ const ENGINE_CODES = new Set(["LATINA", "CONDOR"]);
 // aig-quote-sync.service.ts / equisuiza-quote-sync.service.ts /
 // generali-quote-sync.service.ts. "SESA" es el código interno de Equisuiza
 // (ver seed.ts, displayNames).
-const API_QUOTE_CODES = new Set(["AIG", "SESA", "GENERALI"]);
+const API_QUOTE_CODES = new Set(["AIG", "SESA", "GENERALI", "ATLANTIDA"]);
 
 const EMPTY_ROWS = Object.fromEntries(OFFER_COVERAGE_ROWS.map((r) => [r.key, {}])) as Record<OfferCoverageKey, OfferCell>;
 

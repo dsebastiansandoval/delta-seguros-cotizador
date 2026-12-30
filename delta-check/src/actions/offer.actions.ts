@@ -17,6 +17,7 @@ import { premiumFromTotal } from "@/domains/quoting/services/premium.calculator"
 import { aigQuoteSyncService, type AigSyncResult } from "@/domains/quoting/services/aig-quote-sync.service";
 import { equisuizaQuoteSyncService, type EquisuizaSyncResult } from "@/domains/quoting/services/equisuiza-quote-sync.service";
 import { generaliQuoteSyncService, type GeneraliSyncResult } from "@/domains/quoting/services/generali-quote-sync.service";
+import { atlantidaQuoteSyncService, type AtlantidaSyncResult } from "@/domains/quoting/services/atlantida-quote-sync.service";
 import type { ActionResult } from "./quote.actions";
 
 export async function getOfferConfiguration(quoteId: string) {
@@ -185,6 +186,36 @@ export async function fetchEquisuizaQuote(
       organizationId: session.organizationId,
       userId: session.userId,
       action: "quote.equisuiza_quote_synced",
+      entityType: "quotes",
+      entityId: quoteId.data,
+      metadata: { anyQuoted: sync.anyQuoted, risks: sync.risks },
+    });
+    return sync;
+  });
+
+  revalidatePath(`/cotizar/autos/${quoteId.data}/comparar`);
+  revalidatePath(`/cotizar/autos/${quoteId.data}/configurar`);
+  return { ok: true, value: result };
+}
+
+/** "Obtener planes Atlántida" — mismo patrón que fetchAigQuote, para Atlántida (WS Cotizador por API). */
+export async function fetchAtlantidaQuote(
+  _prevState: ActionResult<AtlantidaSyncResult> | null,
+  formData: FormData,
+): Promise<ActionResult<AtlantidaSyncResult>> {
+  const session = await requirePermission("quote:create");
+  requireBranch(session, "AUTOS");
+  await rateLimit(`atlantida-quote:${session.userId}`, { limit: 10, window: "1 m" });
+
+  const quoteId = uuid.safeParse(formData.get("quoteId"));
+  if (!quoteId.success) return { ok: false, errors: { form: ["Cotización inválida"] } };
+
+  const result = await withOrganization(session.organizationId, async (tx) => {
+    const sync = await atlantidaQuoteSyncService.sync(tx, quoteId.data);
+    await audit(tx, {
+      organizationId: session.organizationId,
+      userId: session.userId,
+      action: "quote.atlantida_quote_synced",
       entityType: "quotes",
       entityId: quoteId.data,
       metadata: { anyQuoted: sync.anyQuoted, risks: sync.risks },

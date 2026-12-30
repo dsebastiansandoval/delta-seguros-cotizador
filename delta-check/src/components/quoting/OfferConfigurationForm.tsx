@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
-import { fetchAigQuote, fetchEquisuizaQuote, fetchGeneraliQuote, previewKmRate, saveOfferConfiguration } from "@/actions/offer.actions";
+import { fetchAigQuote, fetchAtlantidaQuote, fetchEquisuizaQuote, fetchGeneraliQuote, previewKmRate, saveOfferConfiguration } from "@/actions/offer.actions";
 import type { ActionResult } from "@/actions/quote.actions";
 import type { ConfigurationColumn, OfferConfiguration } from "@/domains/quoting/offer/offer.service";
 import { KM_BRACKETS, KM_BRACKET_LABELS } from "@/domains/quoting/constants";
@@ -134,6 +134,7 @@ const API_FETCH_ACTIONS: Record<string, { action: ApiSyncAction; label: string }
   AIG: { action: fetchAigQuote, label: "Obtener planes AIG" },
   SESA: { action: fetchEquisuizaQuote, label: "Obtener planes Equisuiza" },
   GENERALI: { action: fetchGeneraliQuote, label: "Obtener planes Generali" },
+  ATLANTIDA: { action: fetchAtlantidaQuote, label: "Obtener planes Atlántida" },
 };
 
 /**
