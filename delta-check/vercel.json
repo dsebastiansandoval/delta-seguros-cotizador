@@ -1,0 +1,6 @@
+{
+  "crons": [
+    { "path": "/api/cron/kpi-survey-send", "schedule": "0 14 20 * *" },
+    { "path": "/api/cron/kpi-cycle-cutoff", "schedule": "59 4 28 * *" }
+  ]
+}

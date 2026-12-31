@@ -123,3 +123,12 @@ export const kpiCycleStatusEnum = pgEnum("kpi_cycle_status", [
 
 /** De dónde sale la nota de un indicador — MANUAL (Diego, pantalla de evaluación), SURVEY (encuesta a freelance) o LEADS (conteo de ventas de Jorge). En Fase 1, SURVEY/LEADS se digitan a mano (ver kpiResult.sourceSnapshot). */
 export const kpiIndicatorSourceEnum = pgEnum("kpi_indicator_source", ["MANUAL", "SURVEY", "LEADS"]);
+
+/** Estado de la invitación de encuesta de un freelance en un ciclo (Fase 2) — ver kpi-survey.ts. */
+export const kpiSurveyInvitationStatusEnum = pgEnum("kpi_survey_invitation_status", [
+  "PENDIENTE",
+  "ENVIADA",
+  "RESPONDIDA",
+  "SUSTITUIDA",
+  "EXPIRADA",
+]);

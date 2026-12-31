@@ -2,6 +2,7 @@ import { getKpiConfigOverview } from "@/actions/kpi.actions";
 import { KpiAssignmentsEditor } from "@/components/admin/kpi/KpiAssignmentsEditor";
 import { KpiEmployeeConfigForm } from "@/components/admin/kpi/KpiEmployeeConfigForm";
 import { KpiPlanEditor } from "@/components/admin/kpi/KpiPlanEditor";
+import { KpiSurveyQuestionsEditor } from "@/components/admin/kpi/KpiSurveyQuestionsEditor";
 import { getAccess } from "@/domains/identity/services/rbac.service";
 
 /**
@@ -34,7 +35,7 @@ export default async function KpiConfiguracionPage() {
       </header>
 
       <section className="space-y-6">
-        {employeesWithConfig.map(({ employee, config, plan }) => (
+        {employeesWithConfig.map(({ employee, config, plan, surveyQuestions }) => (
           <div key={employee.id} className="rounded-xl border border-border bg-surface p-5 shadow-sm">
             <h2 className="text-sm font-semibold">{employee.fullName}</h2>
             <p className="mt-0.5 text-xs text-muted">{employee.email}</p>
@@ -55,6 +56,10 @@ export default async function KpiConfiguracionPage() {
                   source: i.source,
                 }))}
               />
+            </div>
+            <div className="mt-4 border-t border-border pt-3">
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Preguntas de encuesta (bloque &quot;Atención a freelance&quot;)</h3>
+              <KpiSurveyQuestionsEditor employeeId={employee.id} questions={surveyQuestions.map((q) => ({ code: q.code, label: q.label }))} />
             </div>
           </div>
         ))}

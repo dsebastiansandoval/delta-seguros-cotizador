@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  averageScores,
   bonusFactorPercentForScore,
   bonusGrossCents,
   bonusMaxCents,
+  consolidateSurveyNote,
   leadsNoteForValidSales,
   pointsForIndicator,
   sumPoints,
@@ -62,6 +64,30 @@ describe("leadsNoteForValidSales (J-03) — puntos J-03 = 20 × nota/10, ejemplo
     expect(leadsNoteForValidSales(8)).toBe(10);
     expect(leadsNoteForValidSales(12)).toBe(10);
     expect(pointsForIndicator(20, leadsNoteForValidSales(8))).toBe(20);
+  });
+});
+
+describe("averageScores (Fase 2, §3 — promedio por freelance excluyendo No aplica)", () => {
+  it("promedia las notas numéricas", () => {
+    expect(averageScores([8, 9, 7])).toBeCloseTo(8);
+  });
+  it("sin notas (todo No aplica) → null, nunca 0", () => {
+    expect(averageScores([])).toBeNull();
+  });
+});
+
+describe("consolidateSurveyNote (Fase 2, §3 — promedio de los promedios por freelance)", () => {
+  it("promedia los promedios de cada freelance que respondió", () => {
+    // Freelance A promedió 8, freelance B promedió 6 → nota del bloque = 7.
+    expect(consolidateSurveyNote([8, 6])).toBe(7);
+  });
+  it("ignora freelances sin nota (no invitados o sin respuesta) pero sí cuenta sustituciones", () => {
+    // B nunca respondió (null); C fue sustituido por Diego con nota 9.
+    expect(consolidateSurveyNote([8, null, 9])).toBe(8.5);
+  });
+  it("nadie con nota numérica (todo No aplica / sin responder / sin sustituir) → null, el indicador queda pendiente", () => {
+    expect(consolidateSurveyNote([null, null])).toBeNull();
+    expect(consolidateSurveyNote([])).toBeNull();
   });
 });
 

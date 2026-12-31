@@ -17,7 +17,13 @@ import { auth } from "@/lib/auth";
 // /integraciones: especificación de API para el equipo técnico de cada
 // aseguradora (reuniones nov-2026) — se comparte con externos que nunca
 // van a tener cuenta en el Cotizador, así que no puede pedir sesión.
-const PUBLIC_PATHS = ["/login", "/api/auth", "/recuperar-clave", "/crear-clave", "/integraciones"];
+// /encuesta: link personal de un solo uso para la encuesta mensual de KPIs
+// (KPIS-REMUNERACION-VARIABLE.md §3-4, Fase 2) — el freelance no tiene
+// cuenta en el sistema, el token del link es el único límite de seguridad
+// (mismo criterio que /crear-clave).
+// /api/cron: disparadores de Vercel Cron (sin sesión de usuario) — cada
+// ruta valida su propio CRON_SECRET, no la sesión de este proxy.
+const PUBLIC_PATHS = ["/login", "/api/auth", "/recuperar-clave", "/crear-clave", "/integraciones", "/encuesta", "/api/cron"];
 
 export async function proxy(request: NextRequest) {
   const url = new URL(request.url);

@@ -1,8 +1,8 @@
-import { randomBytes, createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import type { Db } from "@/db";
 import { users } from "@/db/schema/identity";
+import { generateToken, hashToken } from "@/lib/token";
 
 const BCRYPT_ROUNDS = 12;
 const RESET_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24h — mismo plazo para "crear clave" (invitación) y "recuperar clave"
@@ -15,17 +15,13 @@ export function verifyPassword(plain: string, hash: string): Promise<boolean> {
   return bcrypt.compare(plain, hash);
 }
 
-function hashToken(rawToken: string): string {
-  return createHash("sha256").update(rawToken).digest("hex");
-}
-
 /**
  * Emite un token de "crear/recuperar clave" — el valor real (`rawToken`,
  * el que va en el link del correo) nunca se persiste; solo su hash SHA-256.
  * Pisa cualquier token anterior del usuario (uno solo válido a la vez).
  */
 export async function issuePasswordResetToken(tx: Db, userId: string): Promise<string> {
-  const rawToken = randomBytes(32).toString("base64url");
+  const rawToken = generateToken();
   await tx
     .update(users)
     .set({

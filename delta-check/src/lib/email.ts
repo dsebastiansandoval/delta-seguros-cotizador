@@ -93,3 +93,82 @@ export async function sendClaimNoteNotification({
   }
   return { sent: Boolean(data) };
 }
+
+/**
+ * Encuesta mensual de KPIs a un freelance (KPIS-REMUNERACION-VARIABLE.md
+ * §3-4, Fase 2) — un solo correo consolidado por freelance, con link
+ * personal de un solo uso. Mismo criterio no-op sin `RESEND_API_KEY`.
+ */
+export async function sendKpiSurveyInvitationEmail({
+  to,
+  fullName,
+  link,
+}: {
+  to: string;
+  fullName: string;
+  link: string;
+}): Promise<{ sent: boolean }> {
+  const subject = "Encuesta mensual — Cotizador Delta Seguros";
+
+  if (!resend) {
+    console.warn(`[email] RESEND_API_KEY no configurado — no se envió encuesta a ${to}. Link: ${link}`);
+    return { sent: false };
+  }
+
+  const { data, error } = await resend.emails.send({
+    from: env.EMAIL_FROM,
+    to,
+    subject,
+    html: `
+      <p>Hola ${fullName},</p>
+      <p>Es momento de la encuesta mensual de atención de Delta Seguros. Entrá al siguiente link para responderla (toma unos minutos):</p>
+      <p><a href="${link}">${link}</a></p>
+      <p>El link es personal y de un solo uso.</p>
+    `,
+  });
+  if (error) {
+    console.error(`[email] Resend rechazó la encuesta a ${to}: ${error.name} — ${error.message}`);
+    return { sent: false };
+  }
+  return { sent: Boolean(data) };
+}
+
+/**
+ * Resultado individual de KPIs tras aprobar el ciclo (§6/§13, Fase 2) — a
+ * cada colaborador, nunca el de un compañero. No bloqueante: si falla, el
+ * bono queda aprobado igual (ver `approveKpiPayout`), solo se loguea acá.
+ */
+export async function sendKpiResultEmail({
+  to,
+  fullName,
+  period,
+  bonusGrossFormatted,
+}: {
+  to: string;
+  fullName: string;
+  period: string;
+  bonusGrossFormatted: string;
+}): Promise<{ sent: boolean }> {
+  const subject = `Resultado KPIs ${period} — Cotizador Delta Seguros`;
+
+  if (!resend) {
+    console.warn(`[email] RESEND_API_KEY no configurado — no se envió resultado a ${to}. Bono: ${bonusGrossFormatted}`);
+    return { sent: false };
+  }
+
+  const { data, error } = await resend.emails.send({
+    from: env.EMAIL_FROM,
+    to,
+    subject,
+    html: `
+      <p>Hola ${fullName},</p>
+      <p>Ya está aprobado tu resultado de KPIs del período ${period}. Bono ganado (piloto, simulado): <strong>${bonusGrossFormatted}</strong>.</p>
+      <p>El desglose completo está en "Mis resultados" dentro del sistema.</p>
+    `,
+  });
+  if (error) {
+    console.error(`[email] Resend rechazó el resultado a ${to}: ${error.name} — ${error.message}`);
+    return { sent: false };
+  }
+  return { sent: Boolean(data) };
+}

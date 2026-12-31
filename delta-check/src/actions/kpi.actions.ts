@@ -1,14 +1,18 @@
 "use server";
 
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withOrganization } from "@/db";
+import { users } from "@/db/schema";
 import { requirePermission } from "@/domains/identity/services/rbac.service";
 import { KpiConfigError, kpiConfigService } from "@/domains/kpi/services/kpi-config.service";
 import { KpiCycleError, kpiCycleService } from "@/domains/kpi/services/kpi-cycle.service";
 import { KpiPayoutError, kpiPayoutService } from "@/domains/kpi/services/kpi-payout.service";
+import { KpiSurveyError, kpiSurveyService } from "@/domains/kpi/services/kpi-survey.service";
 import { audit } from "@/domains/shared/audit";
-import { dollarsToCents } from "@/domains/shared/money";
+import { sendKpiResultEmail } from "@/lib/email";
+import { dollarsToCents, formatUSD } from "@/domains/shared/money";
 import type { ActionResult } from "./quote.actions";
 
 const CONFIG_PATH = "/admin/kpi/configuracion";
@@ -17,7 +21,7 @@ const DASHBOARD_PATH = "/admin/kpi/dashboard";
 const MIS_RESULTADOS_PATH = "/dashboard/kpi";
 
 function errorResult(error: unknown): ActionResult {
-  if (error instanceof KpiConfigError || error instanceof KpiCycleError || error instanceof KpiPayoutError) {
+  if (error instanceof KpiConfigError || error instanceof KpiCycleError || error instanceof KpiPayoutError || error instanceof KpiSurveyError) {
     return { ok: false, errors: { form: [error.message] } };
   }
   throw error;
@@ -34,10 +38,42 @@ export async function getKpiConfigOverview() {
         employee,
         config: await kpiConfigService.getActiveEmployeeConfig(tx, employee.id),
         plan: await kpiConfigService.getActivePlan(tx, employee.id),
+        surveyQuestions: await kpiSurveyService.listQuestions(tx, employee.id),
       })),
     );
     return { employeesWithConfig, freelancers, assignments };
   });
+}
+
+const surveyQuestionsSchema = z.object({
+  employeeId: z.uuid(),
+  questions: z.array(z.object({ code: z.string().min(1), label: z.string().min(1) })),
+});
+
+/** Preguntas del bloque de encuesta de un colaborador (§3-4, Fase 2) — Diego las carga/edita cuando confirme la redacción final. */
+export async function saveSurveyQuestions(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const session = await requirePermission("kpi:configure");
+  let raw: unknown;
+  try {
+    raw = JSON.parse(String(formData.get("questions") ?? ""));
+  } catch {
+    return { ok: false, errors: { form: ["Datos inválidos"] } };
+  }
+  const parsed = surveyQuestionsSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, errors: { form: ["Datos inválidos"] } };
+
+  await withOrganization(session.organizationId, async (tx) => {
+    const rows = await kpiSurveyService.saveQuestions(tx, session.organizationId, parsed.data.employeeId, parsed.data.questions);
+    await audit(tx, {
+      organizationId: session.organizationId,
+      userId: session.userId,
+      action: "kpi.survey_questions_saved",
+      entityType: "kpi_survey_question",
+      metadata: { employeeId: parsed.data.employeeId, count: rows.length },
+    });
+  });
+  revalidatePath(CONFIG_PATH);
+  return { ok: true, value: undefined };
 }
 
 const employeeConfigSchema = z.object({
@@ -196,7 +232,7 @@ export async function getKpiEvaluationOverview(cycleId: string) {
     const ratingsByEmployee = await Promise.all(
       employees.map(async (employee) => ({
         employee,
-        ratings: await kpiPayoutService.listRatings(tx, employee.id, cycleId),
+        ratings: await kpiPayoutService.listRatings(tx, session.organizationId, employee.id, cycleId),
       })),
     );
     return { cycle, ratingsByEmployee };
@@ -237,6 +273,47 @@ export async function saveKpiRating(_prev: ActionResult | null, formData: FormDa
   } catch (error) {
     return errorResult(error);
   }
+  revalidatePath(EVALUACION_PATH);
+  return { ok: true, value: undefined };
+}
+
+/** Invitaciones de encuesta del ciclo (freelance, estado, respondió o no) — para la tabla de `/admin/kpi/evaluacion`. */
+export async function getKpiSurveyInvitations(cycleId: string) {
+  const session = await requirePermission("kpi:evaluate");
+  return withOrganization(session.organizationId, (tx) => kpiSurveyService.listInvitationsForCycle(tx, session.organizationId, cycleId));
+}
+
+const substitutionSchema = z.object({
+  cycleId: z.uuid(),
+  employeeId: z.uuid(),
+  freelanceId: z.uuid(),
+  score: z.coerce.number().int().min(1).max(10),
+  reason: z.string().optional(),
+});
+
+/** Nota sustitutiva de Diego cuando un freelance no respondió la encuesta — auditada, nunca se hace pasar por respuesta real (§3). */
+export async function addKpiSubstitution(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const session = await requirePermission("kpi:evaluate");
+  const parsed = substitutionSchema.safeParse({
+    cycleId: formData.get("cycleId"),
+    employeeId: formData.get("employeeId"),
+    freelanceId: formData.get("freelanceId"),
+    score: formData.get("score"),
+    reason: formData.get("reason") || undefined,
+  });
+  if (!parsed.success) return { ok: false, errors: { form: ["Datos inválidos"] } };
+
+  await withOrganization(session.organizationId, async (tx) => {
+    const row = await kpiSurveyService.addSubstitution(tx, session.organizationId, { ...parsed.data, authorUserId: session.userId });
+    await audit(tx, {
+      organizationId: session.organizationId,
+      userId: session.userId,
+      action: "kpi.survey_substitution_added",
+      entityType: "kpi_survey_substitution",
+      entityId: row.id,
+      metadata: { freelanceId: parsed.data.freelanceId, employeeId: parsed.data.employeeId, score: parsed.data.score },
+    });
+  });
   revalidatePath(EVALUACION_PATH);
   return { ok: true, value: undefined };
 }
@@ -287,8 +364,9 @@ export async function approveKpiPayout(_prev: ActionResult | null, formData: For
   const session = await requirePermission("kpi:evaluate");
   const cycleId = z.uuid().parse(formData.get("cycleId"));
   const employeeId = z.uuid().parse(formData.get("employeeId"));
+  let notify: { email: string; fullName: string; period: string; bonusGrossCents: number } | null = null;
   try {
-    await withOrganization(session.organizationId, async (tx) => {
+    notify = await withOrganization(session.organizationId, async (tx) => {
       const payout = await kpiPayoutService.approve(tx, session.organizationId, cycleId, employeeId, session.userId);
       await audit(tx, {
         organizationId: session.organizationId,
@@ -298,9 +376,22 @@ export async function approveKpiPayout(_prev: ActionResult | null, formData: For
         entityId: payout.id,
         metadata: { bonusGrossCents: payout.bonusGrossCents },
       });
+      const [employee] = await tx.select().from(users).where(eq(users.id, employeeId));
+      const cycle = await kpiCycleService.get(tx, session.organizationId, cycleId);
+      if (!employee || !cycle) return null;
+      return { email: employee.email, fullName: employee.fullName, period: cycle.period, bonusGrossCents: payout.bonusGrossCents };
     });
   } catch (error) {
     return errorResult(error);
+  }
+  // No bloqueante: el bono ya quedó aprobado arriba, si el correo falla solo se loguea (sendKpiResultEmail).
+  if (notify) {
+    await sendKpiResultEmail({
+      to: notify.email,
+      fullName: notify.fullName,
+      period: notify.period,
+      bonusGrossFormatted: formatUSD(notify.bonusGrossCents),
+    });
   }
   revalidatePath(DASHBOARD_PATH);
   revalidatePath(MIS_RESULTADOS_PATH);

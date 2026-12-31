@@ -3,18 +3,23 @@ import type { Db } from "@/db";
 import { kpiIndicator, kpiManualRating, kpiPayout, kpiResult } from "@/db/schema";
 import { bonusFactorPercentForScore, bonusGrossCents, bonusMaxCents, pointsForIndicator, sumPoints } from "./kpi-calculation.service";
 import { kpiConfigService } from "./kpi-config.service";
+import { kpiSurveyService } from "./kpi-survey.service";
 
 export class KpiPayoutError extends Error {}
 
 /**
- * Notas manuales, cálculo de resultados y bono por ciclo (Fase 1) — ver
- * KPIS-REMUNERACION-VARIABLE.md §3-6. En Fase 1, Diego digita a mano
- * también las notas de encuesta/leads (sourceSnapshot deja constancia del
- * origen real, no se falsea como si fuera una nota directa).
+ * Notas, cálculo de resultados y bono por ciclo (§3-6). El indicador
+ * `SURVEY` de cada colaborador se resuelve solo (Fase 2, encuesta
+ * automática + sustituciones de Diego, ver `kpi-survey.service.ts`); los
+ * indicadores `MANUAL`/`LEADS` siguen pidiendo la nota de Diego a mano
+ * (el conteo de ventas de Jorge sigue manual en Fase 2 — integración con
+ * Soft Seguros pendiente, bloquea esa parte, ver KPIS-REMUNERACION-
+ * VARIABLE.md §12). `sourceSnapshot` deja constancia del origen real de
+ * cada nota, nunca se falsea una como si fuera otra.
  */
 export const kpiPayoutService = {
-  /** Notas de un colaborador en un ciclo, por indicador (incluye indicadores sin nota todavía). */
-  async listRatings(tx: Db, employeeId: string, cycleId: string) {
+  /** Notas de un colaborador en un ciclo, por indicador (incluye indicadores sin nota todavía) — el indicador SURVEY viene con `resolvedNote` de solo lectura, sin pedir nota manual. */
+  async listRatings(tx: Db, organizationId: string, employeeId: string, cycleId: string) {
     const active = await kpiConfigService.getActivePlan(tx, employeeId);
     if (!active) return [];
     const ratings = await tx
@@ -22,10 +27,17 @@ export const kpiPayoutService = {
       .from(kpiManualRating)
       .where(eq(kpiManualRating.cycleId, cycleId));
     const byIndicator = new Map(ratings.map((r) => [r.indicatorId, r]));
-    return active.indicators.map((indicator) => ({
-      indicator,
-      rating: byIndicator.get(indicator.id) ?? null,
-    }));
+
+    return Promise.all(
+      active.indicators.map(async (indicator) => {
+        if (indicator.source === "SURVEY") {
+          const surveyNote = await kpiSurveyService.resolveSurveyNote(tx, organizationId, cycleId, employeeId);
+          return { indicator, rating: null, surveyNote, resolvedNote: surveyNote };
+        }
+        const rating = byIndicator.get(indicator.id) ?? null;
+        return { indicator, rating, surveyNote: null, resolvedNote: rating?.score ?? null };
+      }),
+    );
   },
 
   /** Guarda (o actualiza) la nota de un indicador — "última versión gana", `revision` se incrementa en vez de insertar una fila nueva. */
@@ -35,6 +47,10 @@ export const kpiPayoutService = {
     input: { cycleId: string; employeeId: string; indicatorId: string; authorUserId: string; score: number; comment?: string },
   ) {
     if (input.score < 1 || input.score > 10) throw new KpiPayoutError("La nota debe estar entre 1 y 10");
+    const [indicator] = await tx.select().from(kpiIndicator).where(eq(kpiIndicator.id, input.indicatorId));
+    if (indicator?.source === "SURVEY") {
+      throw new KpiPayoutError("Este indicador se resuelve con la encuesta — no admite nota manual directa");
+    }
     const [row] = await tx
       .insert(kpiManualRating)
       .values({
@@ -72,17 +88,17 @@ export const kpiPayoutService = {
     const config = await kpiConfigService.getActiveEmployeeConfig(tx, employeeId);
     if (!config) throw new KpiPayoutError("El colaborador no tiene sueldo/tasa configurados");
 
-    const ratings = await this.listRatings(tx, employeeId, cycleId);
-    const missing = ratings.filter((r) => !r.rating);
+    const ratings = await this.listRatings(tx, organizationId, employeeId, cycleId);
+    const missing = ratings.filter((r) => r.resolvedNote == null);
     if (missing.length > 0) {
       throw new KpiPayoutError(`Faltan notas: ${missing.map((m) => m.indicator.code).join(", ")}`);
     }
 
     const points: number[] = [];
     await tx.delete(kpiResult).where(and(eq(kpiResult.cycleId, cycleId), eq(kpiResult.employeeId, employeeId)));
-    for (const { indicator, rating } of ratings) {
+    for (const { indicator, rating, surveyNote } of ratings) {
       const weight = Number(indicator.weight);
-      const note = rating!.score;
+      const note = rating?.score ?? surveyNote!;
       const weightedPoints = pointsForIndicator(weight, note);
       points.push(weightedPoints);
       await tx.insert(kpiResult).values({
@@ -93,15 +109,12 @@ export const kpiPayoutService = {
         rawNote: String(note),
         weight: String(weight),
         weightedPoints: String(weightedPoints),
-        sourceSnapshot: {
-          source: indicator.source,
-          note:
-            indicator.source === "MANUAL"
-              ? "Nota directa de gerencia"
-              : "Fase 1: digitado a mano por gerencia (automatización pendiente de Fase 2)",
-          ratingId: rating!.id,
-          ratingRevision: rating!.revision,
-        },
+        sourceSnapshot:
+          indicator.source === "MANUAL"
+            ? { source: indicator.source, note: "Nota directa de gerencia", ratingId: rating!.id, ratingRevision: rating!.revision }
+            : indicator.source === "SURVEY"
+              ? { source: indicator.source, note: "Encuesta automática a freelance (Fase 2), promedio de promedios por freelance" }
+              : { source: indicator.source, note: "Digitado a mano por gerencia — conteo automático contra Soft Seguros pendiente (Fase 2, §12)", ratingId: rating!.id, ratingRevision: rating!.revision },
       });
     }
 

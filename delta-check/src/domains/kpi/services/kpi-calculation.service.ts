@@ -42,3 +42,21 @@ export function bonusMaxCents(fixedSalaryCents: number, bonusRatePercent: number
 export function bonusGrossCents(bonusMaxCentsValue: number, bonusFactorPercent: number): number {
   return applyPercent(bonusMaxCentsValue, bonusFactorPercent);
 }
+
+/** Promedio de una lista de notas (1-10) excluyendo "No aplica" — `null` si no quedó ninguna numérica (§3, Fase 2). */
+export function averageScores(scores: number[]): number | null {
+  if (scores.length === 0) return null;
+  return scores.reduce((a, b) => a + b, 0) / scores.length;
+}
+
+/**
+ * Nota consolidada del indicador SURVEY de un colaborador (§3, Fase 2):
+ * promedio de cada freelance que respondió (o fue sustituido), luego
+ * promedio de esos promedios. `null` si ningún freelance tiene nota
+ * numérica — el indicador queda pendiente, igual que una nota manual
+ * faltante (nunca 0 ni 10 automático).
+ */
+export function consolidateSurveyNote(freelanceAverages: (number | null)[]): number | null {
+  const numeric = freelanceAverages.filter((n): n is number => n != null);
+  return averageScores(numeric);
+}

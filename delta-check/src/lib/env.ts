@@ -118,6 +118,13 @@ const envSchema = z.object({
   AWS_SECRET_ACCESS_KEY: z.string().optional(),
   AWS_REGION: z.string().optional(),
   AWS_S3_BUCKET_ATTACHMENTS: z.string().optional(),
+
+  // Dispara los Vercel Cron de KPIs (envío de encuesta día 20, corte día 27
+  // — Fase 2). Vercel lo manda solo como `Authorization: Bearer` cuando hay
+  // un cron configurado; opcional porque sin él las rutas /api/cron/* devuelven
+  // 401 en vez de romper el arranque (mismo criterio que el resto de
+  // integraciones), simplemente el cron nunca corre hasta que se configure.
+  CRON_SECRET: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
